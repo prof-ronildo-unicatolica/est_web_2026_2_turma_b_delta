@@ -1,52 +1,32 @@
 
-import { useState } from 'react'
-
-const hoteis = [
-  {
-    id: 1,
-    nome: 'Hotel Fazenda Sertão Verde',
-    cidade: 'Quixadá',
-    estado: 'Ceará',
-    avaliacao: 9.2,
-    categoria: 'Excelente',
-    preco: 280,
-    capacidade: 4,
-    quartosDisponiveis: 2,
-    aceitaAnimais: true,
-    imagem: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=900',
-    descricao: 'Conforto, tranquilidade e uma bela vista da natureza.',
-  },
-  {
-    id: 2,
-    nome: 'Pousada Pedra dos Ventos',
-    cidade: 'Quixadá',
-    estado: 'Ceará',
-    avaliacao: 8.8,
-    categoria: 'Muito bom',
-    preco: 190,
-    capacidade: 3,
-    quartosDisponiveis: 1,
-    aceitaAnimais: false,
-    imagem: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=900',
-    descricao: 'Uma experiência aconchegante para descansar.',
-  },
-  {
-    id: 3,
-    nome: 'Hotel Central Premium',
-    cidade: 'Fortaleza',
-    estado: 'Ceará',
-    avaliacao: 9.5,
-    categoria: 'Excepcional',
-    preco: 350,
-    capacidade: 6,
-    quartosDisponiveis: 3,
-    aceitaAnimais: true,
-    imagem: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=900',
-    descricao: 'Estrutura moderna e localização privilegiada.',
-  },
-]
+import { useEffect, useState } from 'react'
 
 export default function App() {
+  const [hoteis, setHoteis] = useState([])
+  const [carregando, setCarregando] = useState(true)
+  const [erroApi, setErroApi] = useState('')
+
+  useEffect(() => {
+    async function buscarHoteis() {
+      try {
+        const resposta = await fetch('/api/v1/hoteis')
+
+        if (!resposta.ok) {
+          throw new Error('Não foi possível carregar as hospedagens.')
+        }
+
+        const dados = await resposta.json()
+        setHoteis(dados)
+      } catch (erro) {
+        console.error('Erro ao buscar hotéis:', erro)
+        setErroApi('Não foi possível carregar as hospedagens.')
+      } finally {
+        setCarregando(false)
+      }
+    }
+
+    buscarHoteis()
+  }, [])
   const [destino, setDestino] = useState('')
   const [destinoBusca, setDestinoBusca] = useState('')
   const [mensagemBusca, setMensagemBusca] = useState('')
@@ -57,10 +37,20 @@ export default function App() {
   const [quartos, setQuartos] = useState(1)
   const [aceitaAnimais, setAceitaAnimais] = useState(false)
   const [mostrarHospedes, setMostrarHospedes] = useState(false)
-  const [precoMaximo, setPrecoMaximo] = useState('')
-  const [avaliacaoMinima, setAvaliacaoMinima] = useState('')
-  const [ordenacao, setOrdenacao] = useState('relevancia')
   const [hotelSelecionado, setHotelSelecionado] = useState(null)
+  const hoteisExibidos = hoteis.map((hotel) => ({
+    ...hotel,
+    cidade: hotel.cidade?.nome || 'Cidade não informada',
+    estado: 'Ceará',
+    avaliacao: 0,
+    categoria: 'Sem avaliação',
+    preco: 0,
+    capacidade: 0,
+    quartosDisponiveis: 0,
+    aceitaAnimais: false,
+    imagem: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=900',
+    descricao: 'Consulte informações sobre esta hospedagem.',
+  }))
 
   const realizarBusca = () => {
   if (entrada && saida && saida <= entrada) {
@@ -76,47 +66,29 @@ export default function App() {
   })
 }
 
-  const hoteisFiltrados = hoteis.filter((hotel) => {
-    const correspondeDestino =
-      `${hotel.nome} ${hotel.cidade} ${hotel.estado}`
-        .toLowerCase()
-        .includes(destinoBusca.toLowerCase())
+  const hoteisFiltrados = hoteisExibidos.filter((hotel) => {
+  const correspondeDestino =
+    `${hotel.nome} ${hotel.cidade} ${hotel.estado}`
+      .toLowerCase()
+      .includes(destinoBusca.toLowerCase())
 
-    const correspondePreco =
-      !precoMaximo || hotel.preco <= Number(precoMaximo)
+  // Preços e avaliações ainda não são fornecidos pela API.
+  const correspondePreco = true
+  const correspondeAvaliacao = true
 
-    const correspondeAvaliacao =
-      !avaliacaoMinima || hotel.avaliacao >= Number(avaliacaoMinima)
+  const correspondeHospedes = true
+  const correspondeQuartos = true
+  const correspondeAnimais = true
 
-    const correspondeHospedes =
-      hotel.capacidade >= adultos + criancas
-
-    const correspondeQuartos =
-      hotel.quartosDisponiveis >= quartos
-
-    const correspondeAnimais =
-      !aceitaAnimais || hotel.aceitaAnimais
-        return(
-        correspondeDestino &&
-        correspondePreco &&
-        correspondeAvaliacao &&
-        correspondeHospedes &&
-        correspondeQuartos &&
-        correspondeAnimais
-        ) 
-    })
-
-  const hoteisOrdenados = [...hoteisFiltrados].sort((a, b) => {
-    if (ordenacao === 'menor-preco') {
-      return a.preco - b.preco
-    }
-
-    if (ordenacao === 'melhor-avaliacao') {
-      return b.avaliacao - a.avaliacao
-    }
-
-    return 0
-  })
+  return (
+    correspondeDestino &&
+    correspondePreco &&
+    correspondeAvaliacao &&
+    correspondeHospedes &&
+    correspondeQuartos &&
+    correspondeAnimais
+  )
+})
 
   return (
     <div className="hotel-app">
@@ -311,114 +283,65 @@ export default function App() {
 
             <div className="results-tools">
               <span className="results-count">
-                {hoteisOrdenados.length} hospedagens encontradas
+                {hoteisFiltrados.length} hospedagens encontradas
               </span>
-
-              <select
-                className="sort-select"
-                value={ordenacao}
-                onChange={(e) => setOrdenacao(e.target.value)}
-                aria-label="Ordenar hospedagens"
-              >
-                <option value="relevancia">Mais relevantes</option>
-                <option value="menor-preco">Menor preço</option>
-                <option value="melhor-avaliacao">Melhor avaliação</option>
-              </select>
             </div>
           </div>
-
           <div className="results-layout">
-            <aside className="filters-panel">
-              <h3>Filtros</h3>
-
-              <label htmlFor="preco">Preço máximo por diária</label>
-              <select
-                id="preco"
-                value={precoMaximo}
-                onChange={(e) => setPrecoMaximo(e.target.value)}
-              >
-                <option value="">Qualquer preço</option>
-                <option value="200">Até R$ 200</option>
-                <option value="300">Até R$ 300</option>
-                <option value="400">Até R$ 400</option>
-              </select>
-
-              <div className="filter-group">
-                <label htmlFor="avaliacao">Avaliação mínima</label>
-
-                <select
-                  id="avaliacao"
-                  value={avaliacaoMinima}
-                  onChange={(e) => setAvaliacaoMinima(e.target.value)}
-                >
-                <option value="">Qualquer avaliação</option>
-                <option value="7">7 ou mais</option>
-                <option value="8">8 ou mais</option>
-                <option value="9">9 ou mais</option>
-                </select>
+          <div className="hotel-list">
+            {carregando ? (
+              <div className="empty-results">
+                <h3>Carregando hospedagens...</h3>
+                <p>Estamos buscando as melhores opções para você.</p>
               </div>
+            ) : erroApi ? (
+              <div className="empty-results">
+                <h3>Não foi possível carregar as hospedagens</h3>
+                <p>{erroApi}</p>
+              </div>
+            ) : hoteisFiltrados.length > 0 ? (
+              hoteisFiltrados.map((hotel) => (
+                <article className="hotel-card" key={hotel.id}>
+                  <img
+                    className="hotel-image"
+                    src={hotel.imagem}
+                    alt={hotel.nome}
+                  />
 
-              <button
-                className="clear-filters"
-                onClick={() => {
-                  setDestino('')
-                  setDestinoBusca('')
-                  setPrecoMaximo('')
-                  setAvaliacaoMinima('')
-                  setMensagemBusca('')
-                }}
-              >
-                Limpar filtros
-              </button>
-            </aside>
+                  <div className="hotel-information">
+                    <span className="hotel-location">
+                      {hotel.cidade}, {hotel.estado}
+                    </span>
 
-            <div className="hotel-list">
-              {hoteisFiltrados.length > 0 ? (
-                hoteisOrdenados.map((hotel) => (
-                  <article className="hotel-card" key={hotel.id}>
-                    <img
-                      className="hotel-image"
-                      src={hotel.imagem}
-                      alt={hotel.nome}
-                    />
+                    <h3>{hotel.nome}</h3>
 
-                    <div className="hotel-information">
-                      <span className="hotel-location">
-                        {hotel.cidade}, {hotel.estado}
-                      </span>
+                    <p>{hotel.descricao}</p>
 
-                      <h3>{hotel.nome}</h3>
+                    <span className="hotel-rating">
+                      Avaliação não informada
+                    </span>
+                  </div>
 
-                      <p>{hotel.descricao}</p>
-
-                      <span className="hotel-rating">
-                        ★ {hotel.avaliacao} · {hotel.categoria}
-                      </span>
-                    </div>
-
-                    <div className="hotel-price">
-                      <span>Diária a partir de</span>
-                      <strong>
-                        R$ {hotel.preco.toLocaleString('pt-BR')}
-                      </strong>
-                      <small>por noite</small>
-                      <button
-                        onClick={() => setHotelSelecionado(hotel)}
-                      >
-                        Ver hospedagem
-                      </button>
-                    </div>
-                  </article>
-                ))
-              ) : (
-                <div className="empty-results">
-                  <h3>Nenhuma hospedagem encontrada</h3>
-                  <p>Tente pesquisar outro destino ou alterar os filtros.</p>
-                </div>
-              )}
-            </div>
+                  <div className="hotel-price">
+                    <span>Valores</span>
+                    <strong>Consulte a hospedagem</strong>
+                    <button
+                      onClick={() => setHotelSelecionado(hotel)}
+                    >
+                      Ver hospedagem
+                    </button>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <div className="empty-results">
+                <h3>Nenhuma hospedagem encontrada</h3>
+                <p>Tente pesquisar outro destino ou alterar os filtros.</p>
+              </div>
+            )}
           </div>
-        </section>
+          </div>
+          </section>
           {hotelSelecionado && (
             <div className="hotel-modal-overlay">
               <div className="hotel-modal">
@@ -444,25 +367,15 @@ export default function App() {
 
                   <p>{hotelSelecionado.descricao}</p>
 
-                  <p>
-                    ★ {hotelSelecionado.avaliacao} · {hotelSelecionado.categoria}
-                  </p>
+                  <p>Avaliação: Não informada</p>
 
-                  <p>
-                    Capacidade: {hotelSelecionado.capacidade} hóspedes
-                  </p>
+                  <p>Capacidade: Não informada</p>
 
-                  <p>
-                    Quartos disponíveis: {hotelSelecionado.quartosDisponiveis}
-                  </p>
+                  <p>Quartos disponíveis: Não informado</p>
 
-                  <p>
-                    Aceita animais: {hotelSelecionado.aceitaAnimais ? 'Sim' : 'Não'}
-                  </p>
+                  <p>Política para animais: Não informada</p>
 
-                  <strong>
-                    R$ {hotelSelecionado.preco.toLocaleString('pt-BR')} por diária
-                  </strong>
+                  <strong>Consulte os valores da hospedagem.</strong>
                 </div>
               </div>
             </div>
