@@ -259,7 +259,7 @@ button, input, select {
 
 .results-layout {
   display: grid;
-  grid-template-columns: 245px 1fr;
+  grid-template-columns: 1fr;
   gap: 25px;
   align-items: start;
 }
@@ -751,55 +751,144 @@ button, input, select {
   flex-shrink: 0;
 }
 
+
+/* MODAL DE DETALHES DA HOSPEDAGEM */
+
 .hotel-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(12, 28, 50, 0.72);
+  backdrop-filter: blur(5px);
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 20px;
+  padding: 24px;
   z-index: 999;
+  animation: modalFade .25s ease;
 }
 
 .hotel-modal {
   position: relative;
-  background: white;
+  background: #fff;
   width: 100%;
-  max-width: 600px;
+  max-width: 680px;
   max-height: 90vh;
   overflow-y: auto;
-  border-radius: 16px;
+  border-radius: 20px;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, .25);
+  animation: modalSlide .3s ease;
 }
 
 .hotel-modal > img {
+  display: block;
   width: 100%;
-  height: 250px;
+  height: 280px;
   object-fit: cover;
 }
 
 .hotel-modal-content {
-  padding: 24px;
+  padding: 30px 34px 34px;
+  color: #263b57;
+  background: white;
+}
+
+.hotel-modal-content > span {
+  display: inline-block;
+  color: #1769e8;
+  background: #edf4ff;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .hotel-modal-content h2 {
-  margin: 10px 0;
+  color: #193457;
+  font-family: 'Manrope', sans-serif;
+  font-size: 27px;
+  line-height: 1.3;
+  margin: 15px 0 10px;
+  letter-spacing: -.7px;
 }
 
 .hotel-modal-content p {
-  margin: 12px 0;
+  color: #718097;
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 13px 0;
+}
+
+.hotel-modal-content strong {
+  display: block;
+  color: #1769e8;
+  background: #f0f6ff;
+  border: 1px solid #dceaff;
+  border-radius: 12px;
+  padding: 17px;
+  margin-top: 24px;
+  font-size: 15px;
 }
 
 .hotel-modal-close {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 36px;
-  height: 36px;
+  top: 16px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
   border: none;
   border-radius: 50%;
-  background: white;
-  font-size: 26px;
+  background: rgba(255, 255, 255, .95);
+  color: #193457;
+  font-size: 25px;
   cursor: pointer;
   z-index: 2;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .15);
+  transition: .2s;
+}
+
+.hotel-modal-close:hover {
+  background: #1769e8;
+  color: white;
+  transform: rotate(90deg);
+}
+
+@keyframes modalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalSlide {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 650px) {
+  .hotel-modal-overlay {
+    padding: 12px;
+  }
+
+  .hotel-modal {
+    max-height: 94vh;
+    border-radius: 16px;
+  }
+
+  .hotel-modal > img {
+    height: 210px;
+  }
+
+  .hotel-modal-content {
+    padding: 23px 20px 25px;
+  }
+
+  .hotel-modal-content h2 {
+    font-size: 22px;
+  }
 }
