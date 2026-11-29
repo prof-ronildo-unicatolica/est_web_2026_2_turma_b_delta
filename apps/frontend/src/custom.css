@@ -750,3 +750,56 @@ button, input, select {
   font-weight: bold;
   flex-shrink: 0;
 }
+
+.hotel-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  z-index: 999;
+}
+
+.hotel-modal {
+  position: relative;
+  background: white;
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 16px;
+}
+
+.hotel-modal > img {
+  width: 100%;
+  height: 250px;
+  object-fit: cover;
+}
+
+.hotel-modal-content {
+  padding: 24px;
+}
+
+.hotel-modal-content h2 {
+  margin: 10px 0;
+}
+
+.hotel-modal-content p {
+  margin: 12px 0;
+}
+
+.hotel-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: white;
+  font-size: 26px;
+  cursor: pointer;
+  z-index: 2;
+}

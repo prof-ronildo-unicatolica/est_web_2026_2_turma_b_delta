@@ -60,6 +60,7 @@ export default function App() {
   const [precoMaximo, setPrecoMaximo] = useState('')
   const [avaliacaoMinima, setAvaliacaoMinima] = useState('')
   const [ordenacao, setOrdenacao] = useState('relevancia')
+  const [hotelSelecionado, setHotelSelecionado] = useState(null)
 
   const realizarBusca = () => {
   if (entrada && saida && saida <= entrada) {
@@ -402,9 +403,7 @@ export default function App() {
                       </strong>
                       <small>por noite</small>
                       <button
-                        onClick={() =>
-                          alert(`Você selecionou ${hotel.nome}`)
-                        }
+                        onClick={() => setHotelSelecionado(hotel)}
                       >
                         Ver hospedagem
                       </button>
@@ -420,7 +419,55 @@ export default function App() {
             </div>
           </div>
         </section>
-      </main>
+          {hotelSelecionado && (
+            <div className="hotel-modal-overlay">
+              <div className="hotel-modal">
+                <button
+                  className="hotel-modal-close"
+                  onClick={() => setHotelSelecionado(null)}
+                  aria-label="Fechar detalhes"
+                >
+                  ×
+                </button>
+
+                <img
+                  src={hotelSelecionado.imagem}
+                  alt={hotelSelecionado.nome}
+                />
+
+                <div className="hotel-modal-content">
+                  <span>
+                    {hotelSelecionado.cidade}, {hotelSelecionado.estado}
+                  </span>
+
+                  <h2>{hotelSelecionado.nome}</h2>
+
+                  <p>{hotelSelecionado.descricao}</p>
+
+                  <p>
+                    ★ {hotelSelecionado.avaliacao} · {hotelSelecionado.categoria}
+                  </p>
+
+                  <p>
+                    Capacidade: {hotelSelecionado.capacidade} hóspedes
+                  </p>
+
+                  <p>
+                    Quartos disponíveis: {hotelSelecionado.quartosDisponiveis}
+                  </p>
+
+                  <p>
+                    Aceita animais: {hotelSelecionado.aceitaAnimais ? 'Sim' : 'Não'}
+                  </p>
+
+                  <strong>
+                    R$ {hotelSelecionado.preco.toLocaleString('pt-BR')} por diária
+                  </strong>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
 
       <footer className="hotel-footer" id="sobre">
         <div className="hotel-container">
