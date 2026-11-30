@@ -22,9 +22,7 @@ def criar_hotel(
     _admin=Depends(get_current_admin),
 ):
     try:
-        return HotelService(db).criar(
-            nome=payload.nome, cidade_id=payload.cidade_id
-        )
+        return HotelService(db).criar(**payload.model_dump())
     except CidadeNaoEncontradaError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(error)

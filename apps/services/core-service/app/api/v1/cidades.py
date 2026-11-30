@@ -21,7 +21,7 @@ def criar_cidade(
     _admin=Depends(get_current_admin),
 ):
     try:
-        return CidadeService(db).criar(nome=payload.nome)
+        return CidadeService(db).criar(**payload.model_dump())
     except CidadeJaExisteError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(error)
