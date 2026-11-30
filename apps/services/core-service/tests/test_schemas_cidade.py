@@ -49,7 +49,7 @@ def test_create_ignora_campos_desconhecidos():
 
 def test_response_tem_id_e_nome():
     campos = set(CidadeResponseSchema.model_fields.keys())
-    assert campos == {"id", "nome"}
+    assert campos == {"id", "nome", "uf"}
 
 
 def test_response_id_e_uuid():

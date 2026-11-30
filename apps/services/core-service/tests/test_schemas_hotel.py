@@ -46,6 +46,7 @@ def test_hotel_response_tem_cidade_aninhada():
     assert schema.model_dump(mode="json")["cidade"] == {
         "id": str(cidade_id),
         "nome": "Fortaleza",
+        "uf": None,
     }
 
 
