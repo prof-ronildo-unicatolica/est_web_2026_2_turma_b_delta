@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic import ConfigDict, field_validator
 from pydantic_settings import BaseSettings
 
@@ -46,6 +48,11 @@ class Settings(BaseSettings):
 
     # Configurações do RabbitMQ
     RABBITMQ_URL: str
+
+    # Processamento assíncrono das reservas
+    PAGAMENTO_LIMITE_APROVACAO: Decimal = Decimal("20000.00")
+    PAGAMENTO_ATRASO_SEGUNDOS: float = 0.3
+    OUTBOX_INTERVALO_SEGUNDOS: float = 5.0
 
 
 settings = Settings()

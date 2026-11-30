@@ -9,10 +9,14 @@ from app.api.v1.hospedes import router as hospedes_router
 from app.api.v1.hoteis import router as hoteis_router
 from app.api.v1.quartos import router as quartos_router
 from app.api.v1.reservas import router as reservas_router
+from app.api.v1.servicos_adicionais import router as servicos_adicionais_router
 from app.api.v1.sobre import router as sobre_router
+from app.api.v1.temporadas import router as temporadas_router
 from app.core.config import settings
 from app.services.reserva_service import (
+    AvaliacaoNaoPermitidaError,
     ConflitoDeDadosError,
+    DadosInvalidosError,
     PeriodoInvalidoError,
     QuartoIndisponivelError,
     RecursoNaoEncontradoError,
@@ -24,7 +28,9 @@ STATUS_POR_ERRO = {
     ConflitoDeDadosError: 409,
     QuartoIndisponivelError: 409,
     TransicaoDeStatusInvalidaError: 409,
+    AvaliacaoNaoPermitidaError: 409,
     PeriodoInvalidoError: 422,
+    DadosInvalidosError: 422,
 }
 
 
@@ -50,6 +56,8 @@ app.include_router(hoteis_router, prefix=settings.API_V1_STR)
 app.include_router(hospedes_router, prefix=settings.API_V1_STR)
 app.include_router(quartos_router, prefix=settings.API_V1_STR)
 app.include_router(reservas_router, prefix=settings.API_V1_STR)
+app.include_router(temporadas_router, prefix=settings.API_V1_STR)
+app.include_router(servicos_adicionais_router, prefix=settings.API_V1_STR)
 
 
 def registrar_tratadores_de_erro(aplicacao: FastAPI) -> None:

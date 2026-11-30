@@ -110,6 +110,31 @@ services:
         condition: service_healthy
     command: poetry run python -m app.workers.audit_worker
 
+  # Processa a fila solicitacoes-reserva (vaga, pagamento simulado, status) e
+  # reenvia as mensagens que ficaram no outbox quando o RabbitMQ caiu.
+  reserva-worker:
+    build:
+      context: ./apps/services/core-service
+      dockerfile: Dockerfile
+    container_name: hotel-reserva-worker
+    restart: unless-stopped
+    environment:
+      - POSTGRES_SERVER=${POSTGRES_SERVER:?Defina POSTGRES_SERVER no arquivo .env}
+      - POSTGRES_USER=${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      - POSTGRES_DB=${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      - POSTGRES_PORT=${POSTGRES_PORT:?Defina POSTGRES_PORT no arquivo .env}
+      - MONGODB_URL=${MONGODB_URL:?Defina MONGODB_URL no arquivo .env}
+      - MONGODB_DB=${MONGODB_DB:?Defina MONGODB_DB no arquivo .env}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
+      - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: poetry run python -m app.workers.reserva_worker
+
   # ─── Frontend (React + Vite) ─────────────────────────────────────────────────
   frontend:
     build:

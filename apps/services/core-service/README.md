@@ -140,9 +140,109 @@ Após iniciar o servidor, acesse a documentação interativa oficial do Swagger 
 * **`GET /api/v1/sobre`**: Retorna dados de equipes e relacionamentos complexos do banco (Professor, Disciplina, Stacks, Tecnologias e Linguagens).
 * **`POST /api/v1/auth/register`** e **`POST /api/v1/auth/login`**: Cadastro e login com JWT.
 * **`GET /api/v1/hospedes/me`**: Perfil de hóspede vinculado à conta autenticada.
+* **`POST /api/v1/reservas`**: Solicita uma reserva (responde `202`; veja a seção de reservas abaixo).
+* **`GET /api/v1/reservas/{id}/status`**: Estado atual e histórico da reserva.
+* **`PATCH /api/v1/reservas/{id}/cancelar`**: Cancela aplicando a política de multa e reembolso.
+* **`POST|GET /api/v1/reservas/{id}/avaliacao`**: Avaliação da estadia pelo próprio hóspede.
+* **`/api/v1/temporadas`** e **`/api/v1/servicos-adicionais`**: Multiplicadores de temporada e serviços contratáveis (escrita só para administradores).
 
 As portas de PostgreSQL, MongoDB e RabbitMQ no Compose ficam vinculadas a
 `127.0.0.1`; não as publique diretamente na internet.
+
+---
+
+## Reservas: preço, fila e worker
+
+### Fluxo
+
+1. `POST /api/v1/reservas` valida os dados, calcula o preço **no servidor** e
+   grava a reserva como `pendente`. Responde `202` com o cabeçalho `Location`
+   apontando para `/api/v1/reservas/{id}/status`.
+2. Na mesma transação fica gravada, na tabela `mensagens_outbox`, a mensagem
+   para a fila `solicitacoes-reserva`. Ela é publicada logo depois da resposta;
+   se o RabbitMQ estiver fora do ar, a reserva é aceita do mesmo jeito e o
+   `reserva-worker` reenvia a mensagem quando o broker voltar.
+3. O `reserva-worker` consome uma mensagem por vez: trava o quarto no banco,
+   confere a vaga, segura o quarto (`processando`), simula o pagamento e
+   confirma — ou recusa com o motivo visível no status.
+
+| Estado | Significado |
+| :--- | :--- |
+| `pendente` | Gravada; mensagem ainda não publicada. |
+| `em_fila` | Publicada em `solicitacoes-reserva`. |
+| `processando` | Quarto seguro; pagamento em andamento. |
+| `confirmada` | Pagamento aprovado. |
+| `recusada` | `motivo_recusa`: `sem_vaga`, `pagamento_recusado`, `pagamento_indisponivel` ou `erro_processamento`. |
+| `cancelada` / `concluida` | Cancelada pelo hóspede ou estadia encerrada. |
+
+### Regras de preço
+
+* A diária cobre `adultos_inclusos` adultos (padrão: a capacidade do quarto);
+  cada adulto além deles paga `valor_adulto_extra` por noite.
+* Crianças de 6 a 12 anos pagam 50% do `valor_adulto_extra`; bebês de até 5
+  anos não pagam. Todos contam na capacidade do quarto. Berço só com bebê.
+* O multiplicador de temporada vale noite a noite (diária e extras). A
+  temporada do próprio hotel tem prioridade sobre a da rede toda.
+* Early check-in e late check-out custam 30% da diária do quarto (já com
+  temporada) da primeira e da última noite.
+* A tarifa não reembolsável tem 10% de desconto sobre a hospedagem; serviços
+  adicionais ficam fora do desconto.
+* Estadia de até 30 diárias, com até 365 dias de antecedência (fuso de Fortaleza).
+
+Exemplo: diária de R$ 150, 2 adultos inclusos, adulto extra a R$ 60; 3 adultos,
+1 criança e 1 bebê; 2 noites em alta temporada (x1,5); early check-in; tarifa
+não reembolsável → (225 + 90 + 45) x 2 + 67,50 − 78,75 = **R$ 708,75**.
+
+### Cancelamento e avaliação
+
+* Reembolsável: grátis até 48h antes do check-in (14h); depois, multa de uma
+  diária (a primeira noite como foi cobrada). Não reembolsável: retém 100%.
+* Pedido ainda na fila cancela sem custo. Não é possível cancelar durante o
+  processamento do pagamento nem depois do horário de check-in.
+* Só o hóspede da reserva avalia, com a reserva confirmada e depois do
+  check-out (12h). Uma avaliação por estadia.
+
+### Concorrência, duplicidade e falhas
+
+* O worker trava a linha do quarto (`SELECT ... FOR UPDATE`) durante a
+  verificação de vaga, e a migração `005` cria no PostgreSQL a restrição
+  `ex_reservas_quarto_sem_sobreposicao` (`EXCLUDE`): duas reservas em
+  `processando`/`confirmada` nunca ocupam o mesmo quarto em períodos sobrepostos.
+* O cabeçalho `Idempotency-Key` faz o reenvio do mesmo pedido devolver a
+  reserva original. Mensagens reentregues são ignoradas se a reserva já foi
+  processada; uma entrega interrompida retoma de onde parou sem cobrar duas vezes.
+* Mensagem impossível de processar vai para `solicitacoes-reserva.dlq`. Banco
+  fora do ar devolve a mensagem para a fila. Gateway de pagamento instável é
+  tentado 3 vezes com espera crescente.
+* O pagamento é simulado: aprova até `PAGAMENTO_LIMITE_APROVACAO`
+  (padrão R$ 20.000,00) e recusa acima disso.
+
+### Auditoria
+
+Os eventos oficiais `RESERVA_SOLICITADA`, `RESERVA_EM_FILA`,
+`PAGAMENTO_APROVADO` e `RESERVA_CANCELADA` passam pela fila
+`auditoria-reservas` e o `audit-worker` os grava na coleção
+`historico_auditoria` do MongoDB, somente por inserção. O `_id` de cada
+documento é o id do evento, então uma reentrega não duplica o registro. O
+histórico completo de estados também fica na tabela `historico_reservas`.
+
+### Testes
+
+```bash
+poetry run pytest
+# Cobertura dos services
+poetry run pytest --cov=app/services --cov-report=term-missing
+```
+
+O cenário concorrente precisa de um PostgreSQL de verdade (o SQLite dos testes
+não tem travas de linha nem `EXCLUDE`). Use um banco descartável — o teste apaga
+e recria o schema, e por isso exige `teste` no nome do banco:
+
+```bash
+docker run --rm -d --name pg-teste -e POSTGRES_USER=teste -e POSTGRES_PASSWORD=teste -e POSTGRES_DB=reservas_teste -p 127.0.0.1:55432:5432 postgres:16-alpine
+TEST_POSTGRES_URL=postgresql://teste:teste@127.0.0.1:55432/reservas_teste poetry run pytest tests/test_concorrencia_postgres.py -v
+docker stop pg-teste
+```
 
 ---
 
@@ -163,6 +263,7 @@ As portas de PostgreSQL, MongoDB e RabbitMQ no Compose ficam vinculadas a
 │   ├── schemas/              # Schemas Pydantic (validação de dados e Swagger)
 │   ├── repositories/         # Camada de abstracao de dados (queries SQL)
 │   ├── services/             # Logica de negocio intermediaria
+│   ├── workers/              # Consumidores do RabbitMQ (reservas e auditoria)
 │   └── main.py               # Inicializador do app FastAPI e eventos de startup
 ├── env_example               # Template visível de variáveis de ambiente para os alunos
 ├── pyproject.toml            # Arquivo de dependências do Poetry
