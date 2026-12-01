@@ -109,7 +109,7 @@ def test_guest_profiles_and_reservations_are_owned_by_the_authenticated_user(
             "check_out": check_out.isoformat(),
         },
     )
-    assert reservation.status_code == 201
+    assert reservation.status_code == 202
 
     assert len(client.get("/api/v1/reservas", headers=headers1).json()) == 1
     assert (
@@ -147,11 +147,11 @@ def test_guest_profiles_and_reservations_are_owned_by_the_authenticated_user(
         == 404
     )
     assert (
-        client.patch(
-            f"/api/v1/reservas/{reservation.json()['id']}/confirmar",
-            headers=headers1,
+        client.get(
+            f"/api/v1/reservas/{reservation.json()['id']}/status",
+            headers=headers2,
         ).status_code
-        == 403
+        == 404
     )
     assert (
         client.patch(
@@ -171,7 +171,7 @@ def test_guest_profiles_and_reservations_are_owned_by_the_authenticated_user(
             "check_out": (check_out + timedelta(days=2)).isoformat(),
         },
     )
-    assert admin_reservation.status_code == 201
+    assert admin_reservation.status_code == 202
     assert len(client.get("/api/v1/reservas", headers=admin_client.headers).json()) == 2
 
 

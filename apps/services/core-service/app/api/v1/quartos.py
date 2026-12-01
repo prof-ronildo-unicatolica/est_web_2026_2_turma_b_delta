@@ -28,6 +28,8 @@ def criar_quarto(
         tipo=payload.tipo,
         capacidade=payload.capacidade,
         preco_diaria=payload.preco_diaria,
+        adultos_inclusos=payload.adultos_inclusos,
+        valor_adulto_extra=payload.valor_adulto_extra,
     )
 
 
