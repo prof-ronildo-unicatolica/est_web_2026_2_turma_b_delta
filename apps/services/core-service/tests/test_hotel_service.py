@@ -9,6 +9,7 @@ from app.services.hotel_service import (
     CidadeService,
     HotelService,
 )
+from app.models.outbox import OutboxEvento
 
 
 def test_cidade_service_criar_aplica_strip(db_session):
@@ -101,3 +102,30 @@ def test_hotel_service_listar_rejeita_cidade_inexistente(db_session):
 
     with pytest.raises(CidadeNaoEncontradaError):
         service.listar(uuid.uuid4())
+def test_hotel_service_atualizar_publica_evento_outbox(db_session):
+    cidade = Cidade(nome="Fortaleza")
+    db_session.add(cidade)
+    db_session.commit()
+    db_session.refresh(cidade)
+
+    service = HotelService(db_session)
+    hotel = service.criar("Hotel Antigo", cidade.id)
+
+    hotel_atualizado = service.atualizar(
+        hotel.id,
+        {"nome": "Hotel Atualizado"},
+    )
+
+    eventos = (
+        db_session.query(OutboxEvento)
+        .filter_by(
+            tipo_evento="catalogo.hotel.atualizar",
+            agregado_id=hotel.id,
+        )
+        .all()
+    )
+
+    assert hotel_atualizado.nome == "Hotel Atualizado"
+    assert len(eventos) == 2
+    assert all(evento.dados["hotel_id"] == str(hotel.id) for evento in eventos)
+    assert all(evento.publicado_em is None for evento in eventos)

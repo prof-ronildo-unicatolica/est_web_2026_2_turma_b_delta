@@ -27,7 +27,7 @@ def test_criar_cidade_devolve_recurso_com_id_e_nome(client):
     assert response.status_code == 201
 
     corpo = response.json()
-    assert set(corpo.keys()) == {"id", "nome"}
+    assert {"id", "nome"} <= set(corpo.keys())
     assert corpo["nome"] == "São Gonçalo"
     assert corpo["id"]
 

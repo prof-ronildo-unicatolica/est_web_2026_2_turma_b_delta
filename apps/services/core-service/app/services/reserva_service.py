@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models.reserva import Hospede, Quarto, Reserva, StatusReserva
+from app.models.outbox import OutboxEvento
 from app.repositories.hotel_repository import HotelRepository
 from app.repositories.reserva_repository import (
     HospedeRepository,
@@ -89,6 +90,7 @@ class HospedeService:
 
 class QuartoService:
     def __init__(self, db: Session):
+        self.db = db
         self.repository = QuartoRepository(db)
         self.hoteis = HotelRepository(db)
 
@@ -108,13 +110,30 @@ class QuartoService:
             raise ConflitoDeDadosError(
                 f"O quarto '{numero}' ja esta cadastrado nesse hotel."
             )
-        return self.repository.create(
-            hotel_id=hotel_id,
-            numero=numero,
-            tipo=tipo,
-            capacidade=capacidade,
-            preco_diaria=preco_diaria,
-        )
+        try:
+            quarto = self.repository.create(
+                hotel_id=hotel_id,
+                numero=numero,
+                tipo=tipo,
+                capacidade=capacidade,
+                preco_diaria=preco_diaria,
+            )
+
+            evento = OutboxEvento(
+                tipo_evento="catalogo.hotel.atualizar",
+                agregado_id=hotel_id,
+                dados={"hotel_id": str(hotel_id)},
+            )
+
+            self.db.add(evento)
+            self.db.commit()
+            self.db.refresh(quarto)
+
+            return quarto
+
+        except Exception:
+            self.db.rollback()
+            raise
 
     def listar(self, hotel_id: uuid.UUID | None = None) -> list[Quarto]:
         if hotel_id is not None and not self.hoteis.get_by_id(hotel_id):

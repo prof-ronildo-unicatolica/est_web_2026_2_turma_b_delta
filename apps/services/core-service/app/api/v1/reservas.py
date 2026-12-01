@@ -22,9 +22,30 @@ def criar_reserva(
     db: Session = Depends(get_db),
     usuario_atual=Depends(get_current_user),
 ):
+    if usuario_atual.is_admin:
+        if payload.hospede_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Informe o perfil de hospede para realizar a reserva.",
+            )
+        hospede_id = payload.hospede_id
+    else:
+        hospede = HospedeRepository(db).get_by_usuario_id(usuario_atual.id)
+        if hospede is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Perfil de hospede nao encontrado. Cadastre seu perfil antes de reservar.",
+            )
+        if payload.hospede_id is not None and payload.hospede_id != hospede.id:
+            raise HTTPException(
+                status_code=404,
+                detail="Perfil de hospede nao encontrado.",
+            )
+        hospede_id = hospede.id
+
     return ReservaService(db).criar(
         usuario_id=usuario_atual.id,
-        hospede_id=payload.hospede_id,
+        hospede_id=hospede_id,
         quarto_id=payload.quarto_id,
         check_in=payload.check_in,
         check_out=payload.check_out,

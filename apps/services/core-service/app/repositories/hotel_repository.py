@@ -33,7 +33,7 @@ class HotelRepository:
     def create(self, nome: str, cidade_id, **dados) -> Hotel:
         hotel = Hotel(nome=nome, cidade_id=cidade_id, **dados)
         self.db.add(hotel)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(hotel)
         return hotel
 
@@ -61,3 +61,10 @@ class HotelRepository:
             .filter(Hotel.id == hotel_id)
             .first()
         )
+    def update(self, hotel: Hotel, dados: dict) -> Hotel:
+        for campo, valor in dados.items():
+            setattr(hotel, campo, valor)
+
+        self.db.flush()
+        self.db.refresh(hotel)
+        return hotel

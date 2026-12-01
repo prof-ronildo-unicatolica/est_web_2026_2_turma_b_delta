@@ -73,7 +73,7 @@ class QuartoRepository:
             preco_diaria=preco_diaria,
         )
         self.db.add(quarto)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(quarto)
         return quarto
 
@@ -111,7 +111,32 @@ class QuartoRepository:
             .all()
         )
 
+    def listar_disponiveis_por_hoteis(
+        self,
+        hotel_ids: list[uuid.UUID],
+        check_in: date,
+        check_out: date,
+        capacidade_minima: int,
+    ) -> list[Quarto]:
+        if not hotel_ids:
+            return []
 
+        ocupados = select(Reserva.quarto_id).where(
+            Reserva.status.in_(StatusReserva.OCUPAM_QUARTO),
+            Reserva.check_in < check_out,
+            Reserva.check_out > check_in,
+        )
+
+        return (
+            self._base_query()
+            .filter(
+                Quarto.hotel_id.in_(hotel_ids),
+                Quarto.capacidade >= capacidade_minima,
+                ~Quarto.id.in_(ocupados),
+            )
+            .order_by(Quarto.hotel_id, Quarto.numero)
+            .all()
+        )
 class ReservaRepository:
     def __init__(self, db: Session):
         self.db = db
