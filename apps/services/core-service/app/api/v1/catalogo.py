@@ -11,12 +11,18 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin
 from app.core.database import get_db
 from app.schemas.catalogo import (
+    CidadeUpdateSchema,
     ComodidadeCreateSchema,
     ComodidadeResponseSchema,
     HotelComodidadesSchema,
     HotelUpdateSchema,
+    QuartoUpdateSchema,
+    ServicoAdicionalUpdateSchema,
+    TemporadaUpdateSchema,
 )
-from app.schemas.hotel import HotelResponseSchema
+from app.schemas.hotel import CidadeResponseSchema, HotelResponseSchema
+from app.schemas.reserva import QuartoResponseSchema
+from app.schemas.tarifa import ServicoAdicionalResponseSchema, TemporadaResponseSchema
 from app.services.catalogo_service import CatalogoService
 
 router = APIRouter(tags=["Catalogo"])
@@ -113,4 +119,103 @@ def definir_comodidades(
 ):
     return CatalogoService(db).definir_comodidades_do_hotel(
         hotel_id, payload.comodidade_ids
+    )
+
+
+# --- cidades -------------------------------------------------------------
+
+
+@router.patch(
+    "/cidades/{cidade_id}",
+    response_model=CidadeResponseSchema,
+    summary="Edita uma cidade (admin)",
+)
+def atualizar_cidade(
+    cidade_id: uuid.UUID,
+    payload: CidadeUpdateSchema,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+):
+    return CatalogoService(db).atualizar_cidade(
+        cidade_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.delete(
+    "/cidades/{cidade_id}",
+    summary="Remove uma cidade sem hoteis (admin)",
+    **SEM_CONTEUDO,
+)
+def remover_cidade(
+    cidade_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+):
+    CatalogoService(db).remover_cidade(cidade_id)
+
+
+# --- quartos -------------------------------------------------------------
+
+
+@router.patch(
+    "/quartos/{quarto_id}",
+    response_model=QuartoResponseSchema,
+    summary="Edita um quarto (admin)",
+)
+def atualizar_quarto(
+    quarto_id: uuid.UUID,
+    payload: QuartoUpdateSchema,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+):
+    return CatalogoService(db).atualizar_quarto(
+        quarto_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.delete(
+    "/quartos/{quarto_id}",
+    summary="Remove um quarto que nunca foi reservado (admin)",
+    **SEM_CONTEUDO,
+)
+def remover_quarto(
+    quarto_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+):
+    CatalogoService(db).remover_quarto(quarto_id)
+
+
+# --- temporadas e servicos -------------------------------------------------
+
+
+@router.patch(
+    "/temporadas/{temporada_id}",
+    response_model=TemporadaResponseSchema,
+    summary="Edita uma temporada (admin)",
+)
+def atualizar_temporada(
+    temporada_id: uuid.UUID,
+    payload: TemporadaUpdateSchema,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+):
+    return CatalogoService(db).atualizar_temporada(
+        temporada_id, payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.patch(
+    "/servicos-adicionais/{servico_id}",
+    response_model=ServicoAdicionalResponseSchema,
+    summary="Edita ou reativa um servico adicional (admin)",
+)
+def atualizar_servico(
+    servico_id: uuid.UUID,
+    payload: ServicoAdicionalUpdateSchema,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+):
+    return CatalogoService(db).atualizar_servico(
+        servico_id, payload.model_dump(exclude_unset=True)
     )
