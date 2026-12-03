@@ -110,8 +110,8 @@ export default function BuscaHoteis({ account }) {
         quarto_id: quarto.id,
         check_in: formulario.check_in,
         check_out: formulario.check_out,
-        hospedes_quantidade:
-          Number(formulario.adultos) + Number(formulario.criancas),
+        adultos: Number(formulario.adultos),
+        criancas: Number(formulario.criancas),
       }),
     })
 

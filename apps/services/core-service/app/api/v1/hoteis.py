@@ -1,20 +1,15 @@
 import uuid
-
 from datetime import date
 
-from app.services.busca_hotel_service import BuscaHotelService
-from app.services.reserva_service import PeriodoInvalidoError
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
 from app.core.database import get_db
-from app.schemas.hotel import HotelCreateSchema, HotelResponseSchema, HotelUpdateSchema
-from app.services.hotel_service import (
-    CidadeNaoEncontradaError,
-    HotelNaoEncontradoError,
-    HotelService,
-)
+from app.schemas.hotel import HotelCreateSchema, HotelResponseSchema
+from app.services.busca_hotel_service import BuscaHotelService
+from app.services.hotel_service import CidadeNaoEncontradaError, HotelService
+from app.services.reserva_service import PeriodoInvalidoError
 
 router = APIRouter(prefix="/hoteis", tags=["Hoteis"])
 
@@ -48,6 +43,10 @@ def listar_hoteis(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
         ) from error
+
+
+# A edicao do hotel (PATCH /hoteis/{hotel_id}) fica em catalogo.py, junto com
+# o resto da administracao do catalogo, e tambem avisa a busca.
 @router.get("/busca")
 async def buscar_hoteis(
     cidade: str = Query(..., min_length=1),
@@ -68,29 +67,6 @@ async def buscar_hoteis(
             estrelas=estrelas,
         )
     except (PeriodoInvalidoError, ValueError) as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(error),
-        ) from error
-@router.patch("/{hotel_id}", response_model=HotelResponseSchema)
-def atualizar_hotel(
-    hotel_id: uuid.UUID,
-    payload: HotelUpdateSchema,
-    db: Session = Depends(get_db),
-    _admin=Depends(get_current_admin),
-):
-    try:
-        dados = payload.model_dump(exclude_unset=True)
-        return HotelService(db).atualizar(hotel_id, dados)
-    except HotelNaoEncontradoError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
-        ) from error
-    except CidadeNaoEncontradaError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
-        ) from error
-    except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),

@@ -82,6 +82,7 @@ def criar_quarto(db_session, hotel, numero, capacidade=2):
         numero=numero,
         tipo="standard",
         capacidade=capacidade,
+        adultos_inclusos=capacidade,
         preco_diaria=Decimal("150.00"),
     )
     db_session.add(quarto)
@@ -152,14 +153,17 @@ def test_busca_aplica_filtros_de_cidade_estrelas_e_capacidade(
     assert resultados[0]["quartos"][0]["id"] == str(quarto_compativel.id)
 
 
-def test_busca_exclui_quartos_com_reservas_pendentes_e_confirmadas(
+def test_busca_exclui_quartos_em_processamento_e_confirmados(
     db_session, monkeypatch
 ):
+    # Mesma regra de /quartos/disponiveis: so segura o quarto a reserva que o
+    # worker ja pegou (processando) ou confirmou. Pendente ainda pode ser recusada.
     hotel = criar_hotel(db_session, "Hotel de Disponibilidade")
 
     quarto_pendente = criar_quarto(db_session, hotel, "101")
     quarto_confirmado = criar_quarto(db_session, hotel, "102")
     quarto_cancelado = criar_quarto(db_session, hotel, "103")
+    quarto_processando = criar_quarto(db_session, hotel, "104")
 
     hospede = Hospede(
         nome="Hóspede de Teste",
@@ -200,6 +204,15 @@ def test_busca_exclui_quartos_com_reservas_pendentes_e_confirmadas(
             status="cancelada",
             valor_total=Decimal("300.00"),
         ),
+        Reserva(
+            hospede_id=hospede.id,
+            quarto_id=quarto_processando.id,
+            check_in=check_in,
+            check_out=check_out,
+            hospedes_quantidade=2,
+            status="processando",
+            valor_total=Decimal("300.00"),
+        ),
     ])
     db_session.commit()
 
@@ -220,8 +233,9 @@ def test_busca_exclui_quartos_com_reservas_pendentes_e_confirmadas(
         quarto["id"] for quarto in resultados[0]["quartos"]
     }
 
-    assert str(quarto_pendente.id) not in ids_disponiveis
     assert str(quarto_confirmado.id) not in ids_disponiveis
+    assert str(quarto_processando.id) not in ids_disponiveis
+    assert str(quarto_pendente.id) in ids_disponiveis
     assert str(quarto_cancelado.id) in ids_disponiveis
 
 

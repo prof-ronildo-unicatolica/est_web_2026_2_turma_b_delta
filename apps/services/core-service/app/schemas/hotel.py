@@ -67,17 +67,6 @@ class HotelCreateSchema(BaseModel):
     descricao: str | None = Field(default=None, max_length=2000)
 
 
-class HotelUpdateSchema(BaseModel):
-    nome: NomeLimpo | None = Field(default=None, min_length=1, max_length=100)
-    cidade_id: uuid.UUID | None = None
-    estrelas: int | None = Field(default=None, ge=1, le=5)
-    endereco: str | None = Field(default=None, max_length=200)
-    latitude: Decimal | None = Field(default=None, ge=-90, le=90)
-    longitude: Decimal | None = Field(default=None, ge=-180, le=180)
-    descricao: str | None = Field(default=None, max_length=2000)
-    ativo: bool | None = None
-
-
 class HotelResponseSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

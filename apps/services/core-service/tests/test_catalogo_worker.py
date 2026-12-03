@@ -83,6 +83,7 @@ def test_worker_cria_atualiza_e_remove_projecao(db_session, monkeypatch):
         numero="101",
         tipo="standard",
         capacidade=2,
+        adultos_inclusos=2,
         preco_diaria=150.00,
     )
     db_session.add(quarto)

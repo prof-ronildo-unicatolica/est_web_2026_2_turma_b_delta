@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.reserva import Hospede, Quarto, Reserva, StatusReserva
+from app.models.reserva import Avaliacao, Hospede, Quarto, Reserva, StatusReserva
 
 
 class HospedeRepository:
@@ -64,6 +65,8 @@ class QuartoRepository:
         tipo: str,
         capacidade: int,
         preco_diaria,
+        adultos_inclusos: int,
+        valor_adulto_extra: Decimal,
     ) -> Quarto:
         quarto = Quarto(
             hotel_id=hotel_id,
@@ -71,6 +74,8 @@ class QuartoRepository:
             tipo=tipo,
             capacidade=capacidade,
             preco_diaria=preco_diaria,
+            adultos_inclusos=adultos_inclusos,
+            valor_adulto_extra=valor_adulto_extra,
         )
         self.db.add(quarto)
         self.db.flush()
@@ -95,6 +100,12 @@ class QuartoRepository:
             .filter(Quarto.hotel_id == hotel_id, Quarto.numero == numero)
             .first()
         )
+
+    def bloquear(self, quarto_id: uuid.UUID) -> Quarto | None:
+        """SELECT ... FOR UPDATE: quem processa o mesmo quarto espera aqui ate o commit."""
+        return self.db.execute(
+            select(Quarto).where(Quarto.id == quarto_id).with_for_update()
+        ).scalar_one_or_none()
 
     def listar_disponiveis(
         self, hotel_id: uuid.UUID, check_in: date, check_out: date
@@ -147,27 +158,10 @@ class ReservaRepository:
             joinedload(Reserva.quarto).joinedload(Quarto.hotel),
         )
 
-    def create(
-        self,
-        hospede_id: uuid.UUID,
-        quarto_id: uuid.UUID,
-        check_in: date,
-        check_out: date,
-        hospedes_quantidade: int,
-        valor_total,
-    ) -> Reserva:
-        reserva = Reserva(
-            hospede_id=hospede_id,
-            quarto_id=quarto_id,
-            check_in=check_in,
-            check_out=check_out,
-            hospedes_quantidade=hospedes_quantidade,
-            valor_total=valor_total,
-            status=StatusReserva.PENDENTE,
-        )
+    def adicionar(self, reserva: Reserva) -> Reserva:
+        """Inclui a reserva na transacao atual; quem chama decide o commit."""
         self.db.add(reserva)
-        self.db.commit()
-        self.db.refresh(reserva)
+        self.db.flush()
         return reserva
 
     def listar(
@@ -188,6 +182,23 @@ class ReservaRepository:
     def get_by_id(self, reserva_id: uuid.UUID) -> Reserva | None:
         return self._base_query().filter(Reserva.id == reserva_id).first()
 
+    def get_para_atualizar(self, reserva_id: uuid.UUID) -> Reserva | None:
+        """Le a reserva ja travada (SELECT ... FOR UPDATE) e com dados atualizados."""
+        return self.db.get(
+            Reserva, reserva_id, with_for_update=True, populate_existing=True
+        )
+
+    def get_by_chave_idempotencia(
+        self, hospede_id: uuid.UUID, chave: str
+    ) -> Reserva | None:
+        return (
+            self._base_query()
+            .filter(
+                Reserva.hospede_id == hospede_id, Reserva.chave_idempotencia == chave
+            )
+            .first()
+        )
+
     def existe_conflito(
         self,
         quarto_id: uuid.UUID,
@@ -205,8 +216,46 @@ class ReservaRepository:
             consulta = consulta.filter(Reserva.id != ignorar_reserva_id)
         return self.db.query(consulta.exists()).scalar()
 
-    def atualizar_status(self, reserva: Reserva, status: str) -> Reserva:
-        reserva.status = status
+    def existe_solicitacao_ativa(
+        self,
+        hospede_id: uuid.UUID,
+        quarto_id: uuid.UUID,
+        check_in: date,
+        check_out: date,
+    ) -> bool:
+        consulta = self.db.query(Reserva).filter(
+            Reserva.hospede_id == hospede_id,
+            Reserva.quarto_id == quarto_id,
+            Reserva.status.in_(StatusReserva.ATIVAS),
+            Reserva.check_in < check_out,
+            Reserva.check_out > check_in,
+        )
+        return self.db.query(consulta.exists()).scalar()
+
+
+class AvaliacaoRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def get_by_reserva(self, reserva_id: uuid.UUID) -> Avaliacao | None:
+        return (
+            self.db.query(Avaliacao).filter(Avaliacao.reserva_id == reserva_id).first()
+        )
+
+    def create(
+        self,
+        reserva_id: uuid.UUID,
+        hospede_id: uuid.UUID,
+        nota: int,
+        comentario: str | None,
+    ) -> Avaliacao:
+        avaliacao = Avaliacao(
+            reserva_id=reserva_id,
+            hospede_id=hospede_id,
+            nota=nota,
+            comentario=comentario,
+        )
+        self.db.add(avaliacao)
         self.db.commit()
-        self.db.refresh(reserva)
-        return reserva
+        self.db.refresh(avaliacao)
+        return avaliacao
