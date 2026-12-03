@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.catalogo import router as catalogo_router
 from app.api.v1.cidades import router as cidades_router
 from app.api.v1.health import router as health_router
 from app.api.v1.hospedes import router as hospedes_router
@@ -53,6 +54,7 @@ app.include_router(sobre_router, prefix=settings.API_V1_STR)
 app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(cidades_router, prefix=settings.API_V1_STR)
 app.include_router(hoteis_router, prefix=settings.API_V1_STR)
+app.include_router(catalogo_router, prefix=settings.API_V1_STR)
 app.include_router(hospedes_router, prefix=settings.API_V1_STR)
 app.include_router(quartos_router, prefix=settings.API_V1_STR)
 app.include_router(reservas_router, prefix=settings.API_V1_STR)
