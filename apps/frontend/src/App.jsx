@@ -1,10 +1,20 @@
 
 import { useEffect, useState } from 'react'
+import AuthModal from './components/AuthModal'
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const TOKEN_KEY = 'reservas_access_token'
 
 export default function App() {
   const [hoteis, setHoteis] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erroApi, setErroApi] = useState('')
+
+  const [account, setAccount] = useState(null)
+  const [checkingSession, setCheckingSession] = useState(true)
+  const [authMode, setAuthMode] = useState(null)
+  const [authError, setAuthError] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
 
   useEffect(() => {
     async function buscarHoteis() {
@@ -13,8 +23,7 @@ export default function App() {
 
         if (!resposta.ok) {
           throw new Error('Não foi possível carregar as hospedagens.')
-        }
-
+	}
         const dados = await resposta.json()
         setHoteis(dados)
       } catch (erro) {
@@ -26,6 +35,37 @@ export default function App() {
     }
 
     buscarHoteis()
+  }, [])
+  useEffect(() => {
+    const token = sessionStorage.getItem(TOKEN_KEY)
+
+    if (!token) {
+      setCheckingSession(false)
+      return
+    }
+
+    fetch(`${API_BASE}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((response) => {
+        if (response.status === 401) {
+          sessionStorage.removeItem(TOKEN_KEY)
+          return null
+        }
+
+        if (!response.ok) {
+          throw new Error('Não foi possível verificar a sessão.')
+        }
+
+        return response.json()
+      })
+      .then((profile) => {
+        if (profile) setAccount(profile)
+      })
+      .catch(() => {
+        setAccount(null)
+      })
+      .finally(() => setCheckingSession(false))
   }, [])
   const [destino, setDestino] = useState('')
   const [destinoBusca, setDestinoBusca] = useState('')
@@ -80,6 +120,103 @@ export default function App() {
   const correspondeQuartos = true
   const correspondeAnimais = true
 
+  useEffect(() => {
+    const token = sessionStorage.getItem(TOKEN_KEY)
+    if (!token) {
+      setCheckingSession(false)
+      return
+    }
+
+    fetch(`${API_BASE}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((response) => {
+        if (response.status === 401) {
+          sessionStorage.removeItem(TOKEN_KEY)
+          return null
+        }
+        if (!response.ok) {
+          throw new Error('Não foi possível verificar a sessão')
+        }
+        return response.json()
+      })
+      .then((profile) => {
+        if (profile) setAccount(profile)
+      })
+      .catch(() => {
+        setAccount(null)
+      })
+      .finally(() => setCheckingSession(false))
+  }, [])
+
+  function abrirAutenticacao(mode) {
+    setAuthError('')
+    setAuthMessage('')
+    setAuthMode(mode)
+  }
+
+  function sair() {
+    sessionStorage.removeItem(TOKEN_KEY)
+    setAccount(null)
+    setAuthMode(null)
+    setAuthError('')
+    setAuthMessage('')
+  }
+
+  async function enviarAutenticacao(form) {
+    setAuthError('')
+    setAuthMessage('')
+    const isRegister = authMode === 'register'
+    try {
+      const response = await fetch(
+        `${API_BASE}/auth/${isRegister ? 'register' : 'login'}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            isRegister
+              ? { nome: form.nome, email: form.email, senha: form.senha }
+              : { email: form.email, senha: form.senha },
+          ),
+        },
+      )
+
+      if (isRegister) {
+        if (!response.ok) {
+          setAuthError(
+            'Confira o nome, o e-mail e a senha (mínimo 8 caracteres e até 72 bytes).',
+          )
+          return false
+        }
+        const result = await response.json()
+        setAuthMessage(result.message)
+        setAuthMode('login')
+        return true
+      }
+
+      if (!response.ok) {
+        setAuthError('E-mail ou senha inválidos.')
+        return false
+      }
+      const result = await response.json()
+      const profileResponse = await fetch(`${API_BASE}/auth/me`, {
+        headers: { Authorization: `Bearer ${result.access_token}` },
+      })
+      if (!profileResponse.ok) {
+        setAuthError('Não foi possível iniciar a sessão. Tente novamente.')
+        return false
+      }
+      const profile = await profileResponse.json()
+      sessionStorage.setItem(TOKEN_KEY, result.access_token)
+      setAccount(profile)
+      setAuthMode(null)
+      return true
+    } catch {
+      setAuthError('Não foi possível conectar ao serviço de autenticação.')
+      return false
+    }
+  }
+
   return (
     correspondeDestino &&
     correspondePreco &&
@@ -98,14 +235,54 @@ export default function App() {
             <span className="logo-icon">H</span>
             hospeda<span>+</span>
           </a>
-
           <div className="navbar-links">
             <a href="#inicio">Início</a>
             <a href="#hoteis">Hospedagens</a>
             <a href="#sobre">Sobre</a>
           </div>
 
-          <button className="login-button">Entrar</button>
+          <div className="d-flex align-items-center gap-2">
+            {account ? (
+              <>
+                <span className="badge text-bg-secondary">
+                  {account.is_admin ? 'Administrador' : 'Hóspede'}
+                </span>
+                <button
+                  className="btn btn-outline-primary btn-sm px-3"
+                  type="button"
+                  onClick={() => abrirAutenticacao('profile')}
+                >
+                  Perfil
+                </button>
+                <button
+                  className="btn btn-primary btn-sm px-3"
+                  type="button"
+                  onClick={sair}
+                >
+                  Sair
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="btn btn-outline-primary btn-sm px-3"
+                  type="button"
+                  onClick={() => abrirAutenticacao('login')}
+                  disabled={checkingSession}
+                >
+                  Entrar
+                </button>
+                <button
+                  className="btn btn-primary btn-sm px-3"
+                  type="button"
+                  onClick={() => abrirAutenticacao('register')}
+                  disabled={checkingSession}
+                >
+                  Criar conta
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -381,7 +558,6 @@ export default function App() {
             </div>
           )}
         </main>
-
       <footer className="hotel-footer" id="sobre">
         <div className="hotel-container">
           <a className="hotel-logo" href="#">
@@ -392,6 +568,19 @@ export default function App() {
           <small>Projeto acadêmico · Estágio II · 2026</small>
         </div>
       </footer>
+
+      {authMode && (
+        <AuthModal
+          mode={authMode}
+          account={account}
+          error={authError}
+          message={authMessage}
+          onClose={() => setAuthMode(null)}
+          onLogout={sair}
+          onModeChange={abrirAutenticacao}
+          onSubmit={enviarAutenticacao}
+        />
+      )}
     </div>
   )
 }

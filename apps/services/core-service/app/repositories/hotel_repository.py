@@ -9,8 +9,8 @@ class CidadeRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def create(self, nome: str) -> Cidade:
-        cidade = Cidade(nome=nome)
+    def create(self, nome: str, **dados) -> Cidade:
+        cidade = Cidade(nome=nome, **dados)
         self.db.add(cidade)
         self.db.commit()
         self.db.refresh(cidade)
@@ -30,8 +30,8 @@ class HotelRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def create(self, nome: str, cidade_id) -> Hotel:
-        hotel = Hotel(nome=nome, cidade_id=cidade_id)
+    def create(self, nome: str, cidade_id, **dados) -> Hotel:
+        hotel = Hotel(nome=nome, cidade_id=cidade_id, **dados)
         self.db.add(hotel)
         self.db.commit()
         self.db.refresh(hotel)

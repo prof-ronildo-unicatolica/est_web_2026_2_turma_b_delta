@@ -14,4 +14,3 @@ export default defineConfig({
     },
   },
 })
-git add apps/frontend/vite.config.js
