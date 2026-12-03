@@ -76,6 +76,20 @@ docker compose exec \
 unset ADMIN_PASSWORD
 ```
 
+### Dados de demonstração do catálogo
+
+Para testar busca, preço e reserva sem cadastrar nada à mão, rode o seed do
+catálogo depois das migrações. Ele cria 3 cidades do Ceará, 5 hotéis com
+comodidades, 14 quartos, 4 temporadas e 4 serviços adicionais:
+
+```bash
+docker compose exec core-service poetry run python -m app.core.seed_catalogo
+```
+
+O seed pode ser repetido: ele só cria o que ainda não existe e não altera
+registros que o administrador já editou. Os dados ficam em
+`app/core/seed_catalogo.py`.
+
 Credenciais que já foram usadas em um deploy precisam ser rotacionadas no
 provedor que mantém esse ambiente e atualizadas nos segredos de execução; um PR
 não consegue confirmar nem alterar segredos de infraestrutura. Trocar
