@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core import relogio
 from app.core.rabbitmq import FILA_SOLICITACOES_RESERVA
+from app.models.outbox import OutboxEvento
 from app.models.reserva import (
     Avaliacao,
     EventoAuditoria,
@@ -135,6 +136,7 @@ class HospedeService:
 
 class QuartoService:
     def __init__(self, db: Session):
+        self.db = db
         self.repository = QuartoRepository(db)
         self.hoteis = HotelRepository(db)
 
@@ -163,15 +165,32 @@ class QuartoService:
             raise ConflitoDeDadosError(
                 f"O quarto '{numero}' ja esta cadastrado nesse hotel."
             )
-        return self.repository.create(
-            hotel_id=hotel_id,
-            numero=numero,
-            tipo=tipo,
-            capacidade=capacidade,
-            preco_diaria=preco_diaria,
-            adultos_inclusos=adultos_inclusos,
-            valor_adulto_extra=valor_adulto_extra,
-        )
+        try:
+            quarto = self.repository.create(
+                hotel_id=hotel_id,
+                numero=numero,
+                tipo=tipo,
+                capacidade=capacidade,
+                preco_diaria=preco_diaria,
+                adultos_inclusos=adultos_inclusos,
+                valor_adulto_extra=valor_adulto_extra,
+            )
+
+            evento = OutboxEvento(
+                tipo_evento="catalogo.hotel.atualizar",
+                agregado_id=hotel_id,
+                dados={"hotel_id": str(hotel_id)},
+            )
+
+            self.db.add(evento)
+            self.db.commit()
+            self.db.refresh(quarto)
+
+            return quarto
+
+        except Exception:
+            self.db.rollback()
+            raise
 
     def listar(self, hotel_id: uuid.UUID | None = None) -> list[Quarto]:
         if hotel_id is not None and not self.hoteis.get_by_id(hotel_id):
@@ -215,7 +234,8 @@ def validar_periodo(check_in: date, check_out: date) -> int:
 
 @dataclass(frozen=True)
 class PedidoReserva:
-    hospede_id: uuid.UUID
+    # None: a reserva e para o perfil de hospede do proprio usuario.
+    hospede_id: uuid.UUID | None
     quarto_id: uuid.UUID
     check_in: date
     check_out: date
@@ -252,9 +272,7 @@ class ReservaService:
         A mensagem para a fila solicitacoes-reserva e gravada no outbox na
         mesma transacao; quem publica e o despachante, depois da resposta.
         """
-        hospede = self.hospedes.get_by_id(pedido.hospede_id)
-        if hospede is None or (not is_admin and hospede.usuario_id != usuario_id):
-            raise RecursoNaoEncontradoError("Perfil de hospede nao encontrado.")
+        hospede = self._hospede_do_pedido(usuario_id, pedido.hospede_id, is_admin)
 
         # Repeticao da mesma requisicao (clique duplo, timeout): devolve a original.
         existente = self._repetida(hospede.id, chave_idempotencia)
@@ -270,6 +288,27 @@ class ReservaService:
                 return existente
             raise
         return self.buscar(reserva.id)
+
+    def _hospede_do_pedido(
+        self, usuario_id: uuid.UUID, hospede_id: uuid.UUID | None, is_admin: bool
+    ) -> Hospede:
+        if hospede_id is None:
+            # O administrador reserva em nome de alguem: precisa dizer de quem.
+            if is_admin:
+                raise DadosInvalidosError(
+                    "Informe o perfil de hospede para realizar a reserva."
+                )
+            hospede = self.hospedes.get_by_usuario_id(usuario_id)
+            if hospede is None:
+                raise RecursoNaoEncontradoError(
+                    "Perfil de hospede nao encontrado. "
+                    "Cadastre seu perfil antes de reservar."
+                )
+            return hospede
+        hospede = self.hospedes.get_by_id(hospede_id)
+        if hospede is None or (not is_admin and hospede.usuario_id != usuario_id):
+            raise RecursoNaoEncontradoError("Perfil de hospede nao encontrado.")
+        return hospede
 
     def _repetida(
         self, hospede_id: uuid.UUID, chave_idempotencia: str | None

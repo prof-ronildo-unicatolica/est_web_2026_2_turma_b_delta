@@ -8,6 +8,7 @@ import Sidebar from './components/Sidebar'
 import VideoComponent from './components/VideoComponent'
 import InteractiveExamples from './components/InteractiveExamples'
 import HoteisRaw from './components/HoteisRaw'
+import BuscaHoteis from './components/BuscaHoteis'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 const TOKEN_KEY = 'reservas_access_token'
@@ -236,6 +237,8 @@ export default function App() {
             </div>
           </div>
         </header>
+
+       <BuscaHoteis account={account} />
 
         {loading && (
           <div className="text-center my-5 py-5">

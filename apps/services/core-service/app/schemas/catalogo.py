@@ -39,10 +39,14 @@ class HotelUpdateSchema(BaseModel):
     latitude: Decimal | None = Field(default=None, ge=-90, le=90)
     longitude: Decimal | None = Field(default=None, ge=-180, le=180)
     descricao: str | None = Field(default=None, max_length=2000)
+    ativo: bool | None = Field(
+        default=None,
+        description="Envie false para tirar o hotel da busca sem apagar o cadastro.",
+    )
 
     @model_validator(mode="after")
     def _obrigatorios_nao_nulos(self):
-        _rejeitar_nulos(self, ("nome", "cidade_id"))
+        _rejeitar_nulos(self, ("nome", "cidade_id", "ativo"))
         return self
 
 

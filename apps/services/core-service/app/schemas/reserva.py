@@ -95,7 +95,8 @@ class ReservaCreateSchema(BaseModel):
     # sao rejeitados em vez de ignorados.
     model_config = ConfigDict(extra="forbid")
 
-    hospede_id: uuid.UUID
+    # Sem hospede_id, a reserva e feita para o perfil do proprio usuario logado.
+    hospede_id: uuid.UUID | None = None
     quarto_id: uuid.UUID
     check_in: date
     check_out: date

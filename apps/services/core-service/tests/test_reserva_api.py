@@ -268,6 +268,40 @@ def test_hospede_inexistente_returns_404(client, cenario):
     assert resposta.status_code == 404
 
 
+def pedido_sem_hospede(cenario):
+    pedido = dados_reserva(cenario)
+    del pedido["hospede_id"]
+    return pedido
+
+
+def test_sem_hospede_id_usa_o_perfil_do_usuario_logado(client, cenario, criar_usuario):
+    _, cabecalho = criar_usuario("maria@teste.com", "Maria")
+    perfil = criar_hospede(
+        client, cpf="98765432100", email="maria@teste.com", headers=cabecalho
+    ).json()
+
+    resposta = client.post(
+        "/api/v1/reservas", json=pedido_sem_hospede(cenario), headers=cabecalho
+    )
+
+    assert resposta.status_code == 202
+    assert resposta.json()["hospede"]["id"] == perfil["id"]
+
+
+def test_sem_hospede_id_e_sem_perfil_returns_404(client, cenario, criar_usuario):
+    _, cabecalho = criar_usuario("sem.perfil@teste.com")
+    resposta = client.post(
+        "/api/v1/reservas", json=pedido_sem_hospede(cenario), headers=cabecalho
+    )
+    assert resposta.status_code == 404
+    assert "Cadastre seu perfil" in resposta.json()["detail"]
+
+
+def test_administrador_precisa_informar_o_hospede(client, cenario):
+    resposta = client.post("/api/v1/reservas", json=pedido_sem_hospede(cenario))
+    assert resposta.status_code == 422
+
+
 def test_quarto_inexistente_returns_404(client, cenario):
     resposta = pedir(client, cenario, quarto_id="00000000-0000-0000-0000-000000000000")
     assert resposta.status_code == 404

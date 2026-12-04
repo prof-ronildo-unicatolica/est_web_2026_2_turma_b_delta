@@ -2,6 +2,10 @@
 
 Os erros reaproveitam as excecoes de reserva_service, que o main.py ja
 converte em 404 (nao encontrado) e 409 (conflito).
+
+Toda mudanca que aparece na busca (Frente 3) grava um evento no outbox na
+mesma transacao; o outbox-publisher publica e o catalogo-worker atualiza a
+colecao catalogo_hoteis do MongoDB.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.hotel import Cidade, Comodidade, Hotel
+from app.models.outbox import OutboxEvento
 from app.models.reserva import (
     Quarto,
     Reserva,
@@ -25,6 +30,23 @@ from app.services.reserva_service import (
     PeriodoInvalidoError,
     RecursoNaoEncontradoError,
 )
+
+EVENTO_HOTEL_ATUALIZADO = "catalogo.hotel.atualizar"
+
+
+def avisar_busca(db: Session, *hotel_ids: uuid.UUID) -> None:
+    """Pede ao catalogo-worker para recarregar (ou tirar da busca) cada hotel.
+
+    Nao faz commit: o evento entra na transacao de quem chamou.
+    """
+    for hotel_id in dict.fromkeys(hotel_ids):
+        db.add(
+            OutboxEvento(
+                tipo_evento=EVENTO_HOTEL_ATUALIZADO,
+                agregado_id=hotel_id,
+                dados={"hotel_id": str(hotel_id)},
+            )
+        )
 
 
 class CatalogoService:
@@ -75,6 +97,7 @@ class CatalogoService:
             raise RecursoNaoEncontradoError(
                 f"Nao existe comodidade com id '{comodidade_id}'."
             )
+        avisar_busca(self.db, *(hotel.id for hotel in comodidade.hoteis))
         self._remover(comodidade)
 
     def definir_comodidades_do_hotel(
@@ -93,6 +116,7 @@ class CatalogoService:
                 f"Comodidades inexistentes: {', '.join(map(str, faltando))}."
             )
         hotel.comodidades = comodidades
+        avisar_busca(self.db, hotel.id)
         return self._salvar(hotel)
 
     # --- hotel ----------------------------------------------------------
@@ -104,6 +128,8 @@ class CatalogoService:
             raise RecursoNaoEncontradoError(f"Nao existe cidade com id '{cidade_id}'.")
         for campo, valor in dados.items():
             setattr(hotel, campo, valor)
+        # Inclusive "ativo": false, que tira o hotel da busca.
+        avisar_busca(self.db, hotel.id)
         return self._salvar(hotel)
 
     def remover_hotel(self, hotel_id: uuid.UUID) -> None:
@@ -120,6 +146,7 @@ class CatalogoService:
             raise ConflitoDeDadosError(
                 "O hotel tem reservas registradas e nao pode ser removido."
             )
+        avisar_busca(self.db, hotel.id)
         self._remover(hotel)
 
     # --- cidades --------------------------------------------------------
@@ -143,6 +170,8 @@ class CatalogoService:
                 raise ConflitoDeDadosError(f"Ja existe uma cidade chamada '{nome}'.")
         for campo, valor in dados.items():
             setattr(cidade, campo, valor)
+        # A busca filtra pelo nome da cidade gravado em cada hotel.
+        avisar_busca(self.db, *(hotel.id for hotel in cidade.hoteis))
         return self._salvar(cidade)
 
     def remover_cidade(self, cidade_id: uuid.UUID) -> None:
@@ -196,6 +225,7 @@ class CatalogoService:
                 )
         for campo, valor in dados.items():
             setattr(quarto, campo, valor)
+        avisar_busca(self.db, quarto.hotel_id)
         return self._salvar(quarto)
 
     def remover_quarto(self, quarto_id: uuid.UUID) -> None:
@@ -205,6 +235,7 @@ class CatalogoService:
             raise ConflitoDeDadosError(
                 "O quarto tem reservas registradas e nao pode ser removido."
             )
+        avisar_busca(self.db, quarto.hotel_id)
         self._remover(quarto)
 
     # --- temporadas -----------------------------------------------------

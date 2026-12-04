@@ -1,0 +1,618 @@
+
+import { useState } from 'react'
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+
+const formularioInicial = {
+  cidade: '',
+  check_in: '',
+  check_out: '',
+  adultos: 1,
+  criancas: 0,
+  estrelas: '',
+}
+
+function formatarPreco(valor) {
+  return Number(valor).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  })
+}
+
+export default function BuscaHoteis({ account }) {
+  const [formulario, setFormulario] = useState(formularioInicial)
+  const [resultados, setResultados] = useState([])
+  const [erro, setErro] = useState('')
+  const [carregando, setCarregando] = useState(false)
+  const [pesquisou, setPesquisou] = useState(false)
+  const [reservandoId, setReservandoId] = useState(null)
+  const [resultadoReserva, setResultadoReserva] = useState(null)
+  const [, setPerfilHospede] = useState(null)
+  const [mostrarCadastroHospede, setMostrarCadastroHospede] = useState(false)
+  const [dadosHospede, setDadosHospede] = useState({
+    cpf: '',
+    telefone: '',
+  })
+  const [salvandoHospede, setSalvandoHospede] = useState(false)
+  const [quartoPendente, setQuartoPendente] = useState(null)
+
+
+  function atualizarCampo(event) {
+    const { name, value } = event.target
+
+    setFormulario((anterior) => ({
+      ...anterior,
+      [name]: value,
+    }))
+  }
+
+  async function buscarHoteis(event) {
+    event.preventDefault()
+    setErro('')
+    setPesquisou(false)
+
+    if (formulario.check_out <= formulario.check_in) {
+      setErro('A data de check-out deve ser posterior ao check-in.')
+      return
+    }
+
+    if (Number(formulario.adultos) + Number(formulario.criancas) < 1) {
+      setErro('Informe pelo menos um hóspede.')
+      return
+    }
+
+    const parametros = new URLSearchParams({
+      cidade: formulario.cidade.trim(),
+      check_in: formulario.check_in,
+      check_out: formulario.check_out,
+      adultos: formulario.adultos,
+      criancas: formulario.criancas,
+    })
+
+    if (formulario.estrelas) {
+      parametros.set('estrelas', formulario.estrelas)
+    }
+
+    setCarregando(true)
+
+    try {
+      const resposta = await fetch(
+        `${API_BASE}/hoteis/busca?${parametros.toString()}`,
+      )
+
+      const dados = await resposta.json()
+
+      if (!resposta.ok) {
+        throw new Error(
+          typeof dados.detail === 'string'
+            ? dados.detail
+            : 'Não foi possível realizar a pesquisa.',
+        )
+      }
+
+      setResultados(dados)
+      setPesquisou(true)
+    } catch (error) {
+      setErro(error.message || 'Erro ao conectar com o servidor.')
+    } finally {
+      setCarregando(false)
+    }
+  }
+
+  async function enviarReserva(quarto, token) {
+    const resposta = await fetch(`${API_BASE}/reservas`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        quarto_id: quarto.id,
+        check_in: formulario.check_in,
+        check_out: formulario.check_out,
+        adultos: Number(formulario.adultos),
+        criancas: Number(formulario.criancas),
+      }),
+    })
+
+    const dados = await resposta.json()
+
+    if (!resposta.ok) {
+      throw new Error(
+        typeof dados.detail === 'string'
+          ? dados.detail
+          : 'Não foi possível realizar a reserva.',
+      )
+    }
+
+    setResultadoReserva({
+      quartoId: quarto.id,
+      sucesso: `Reserva criada! Código: ${dados.id}. Status: ${dados.status}.`,
+    })
+  }
+
+  async function reservarQuarto(quarto) {
+    const token = sessionStorage.getItem('reservas_access_token')
+
+    if (!token) {
+      setResultadoReserva({
+        quartoId: quarto.id,
+        erro: 'Faça login para realizar uma reserva.',
+      })
+      return
+    }
+
+    setReservandoId(quarto.id)
+    setResultadoReserva(null)
+
+    try {
+      const resposta = await fetch(`${API_BASE}/hospedes/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      if (resposta.status === 404) {
+        setQuartoPendente(quarto)
+        setMostrarCadastroHospede(true)
+        return
+      }
+
+      const dados = await resposta.json()
+
+      if (!resposta.ok) {
+        throw new Error(
+          typeof dados.detail === 'string'
+            ? dados.detail
+            : 'Não foi possível consultar seu perfil de hóspede.',
+        )
+      }
+
+      setPerfilHospede(dados)
+      await enviarReserva(quarto, token)
+    } catch (error) {
+      setResultadoReserva({
+        quartoId: quarto.id,
+        erro: error.message || 'Erro ao realizar reserva.',
+      })
+    } finally {
+      setReservandoId(null)
+    }
+  }
+
+  async function salvarPerfilHospede(event) {
+    event.preventDefault()
+
+    const token = sessionStorage.getItem('reservas_access_token')
+
+    if (!token) {
+      setResultadoReserva({
+        quartoId: quartoPendente?.id,
+        erro: 'Faça login para cadastrar seu perfil.',
+      })
+      return
+    }
+
+    setSalvandoHospede(true)
+
+    try {
+      const resposta = await fetch(`${API_BASE}/hospedes`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          nome: account?.nome,
+          cpf: dadosHospede.cpf,
+          email: account?.email,
+          telefone: dadosHospede.telefone || null,
+        }),
+      })
+
+      const dados = await resposta.json()
+
+      if (!resposta.ok) {
+        throw new Error(
+          typeof dados.detail === 'string'
+            ? dados.detail
+            : 'Não foi possível cadastrar seu perfil.',
+        )
+      }
+
+      setPerfilHospede(dados)
+      setMostrarCadastroHospede(false)
+
+      if (quartoPendente) {
+        setReservandoId(quartoPendente.id)
+        await enviarReserva(quartoPendente, token)
+        setQuartoPendente(null)
+      }
+    } catch (error) {
+      setResultadoReserva({
+        quartoId: quartoPendente?.id,
+        erro: error.message || 'Erro ao cadastrar perfil.',
+      })
+    } finally {
+      setSalvandoHospede(false)
+      setReservandoId(null)
+    }
+  }
+
+  return (
+    <section className="mb-5">
+      <div className="bg-white rounded shadow-sm p-4">
+        <div className="mb-4">
+          <p className="text-primary fw-bold text-uppercase small mb-1">
+            Encontre sua hospedagem
+          </p>
+          <h2 className="fw-bold">Buscar hotéis</h2>
+          <p className="text-secondary mb-0">
+            Informe seu destino e as datas da viagem para consultar
+            hotéis e quartos disponíveis.
+          </p>
+        </div>
+
+        <form onSubmit={buscarHoteis}>
+          <div className="row g-3">
+            <div className="col-md-4">
+              <label htmlFor="busca-cidade" className="form-label">
+                Cidade
+              </label>
+              <input
+                id="busca-cidade"
+                className="form-control"
+                name="cidade"
+                value={formulario.cidade}
+                onChange={atualizarCampo}
+                placeholder="Ex.: Fortaleza"
+                minLength={1}
+                maxLength={100}
+                required
+              />
+            </div>
+
+            <div className="col-md-4">
+              <label htmlFor="busca-checkin" className="form-label">
+                Check-in
+              </label>
+              <input
+                id="busca-checkin"
+                className="form-control"
+                type="date"
+                name="check_in"
+                value={formulario.check_in}
+                onChange={atualizarCampo}
+                required
+              />
+            </div>
+
+            <div className="col-md-4">
+              <label htmlFor="busca-checkout" className="form-label">
+                Check-out
+              </label>
+              <input
+                id="busca-checkout"
+                className="form-control"
+                type="date"
+                name="check_out"
+                value={formulario.check_out}
+                onChange={atualizarCampo}
+                min={formulario.check_in || undefined}
+                required
+              />
+            </div>
+
+            <div className="col-md-4">
+              <label htmlFor="busca-adultos" className="form-label">
+                Adultos
+              </label>
+              <input
+                id="busca-adultos"
+                className="form-control"
+                type="number"
+                name="adultos"
+                min="1"
+                max="10"
+                value={formulario.adultos}
+                onChange={atualizarCampo}
+                required
+              />
+            </div>
+
+            <div className="col-md-4">
+              <label htmlFor="busca-criancas" className="form-label">
+                Crianças
+              </label>
+              <input
+                id="busca-criancas"
+                className="form-control"
+                type="number"
+                name="criancas"
+                min="0"
+                max="9"
+                value={formulario.criancas}
+                onChange={atualizarCampo}
+                required
+              />
+            </div>
+
+            <div className="col-md-4">
+              <label htmlFor="busca-estrelas" className="form-label">
+                Classificação
+              </label>
+              <select
+                id="busca-estrelas"
+                className="form-select"
+                name="estrelas"
+                value={formulario.estrelas}
+                onChange={atualizarCampo}
+              >
+                <option value="">Todas as classificações</option>
+                {[1, 2, 3, 4, 5].map((quantidade) => (
+                  <option key={quantidade} value={quantidade}>
+                    {quantidade} {quantidade === 1 ? 'estrela' : 'estrelas'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {erro && (
+            <div className="alert alert-danger mt-3" role="alert">
+              {erro}
+            </div>
+          )}
+
+          <button
+            className="btn btn-primary mt-4 px-4"
+            type="submit"
+            disabled={carregando}
+          >
+            {carregando ? 'Pesquisando...' : 'Buscar hotéis'}
+          </button>
+        </form>
+      </div>
+
+      {mostrarCadastroHospede && (
+        <div className="card shadow-sm mt-4">
+          <div className="card-body p-4">
+            <h3 className="h5 fw-bold">Complete seu cadastro de hóspede</h3>
+            <p className="text-secondary">
+              Precisamos dessas informações para concluir sua reserva.
+            </p>
+
+            <form onSubmit={salvarPerfilHospede}>
+              <div className="row g-3">
+                <div className="col-md-6">
+                  <label htmlFor="hospede-nome" className="form-label">
+                    Nome
+                  </label>
+                  <input
+                    id="hospede-nome"
+                    className="form-control"
+                    value={account?.nome || ''}
+                    readOnly
+                  />
+                </div>
+
+                <div className="col-md-6">
+                  <label htmlFor="hospede-email" className="form-label">
+                    E-mail
+                  </label>
+                  <input
+                    id="hospede-email"
+                    className="form-control"
+                    type="email"
+                    value={account?.email || ''}
+                    readOnly
+                  />
+                </div>
+
+                <div className="col-md-6">
+                  <label htmlFor="hospede-cpf" className="form-label">
+                    CPF
+                  </label>
+                  <input
+                    id="hospede-cpf"
+                    className="form-control"
+                    value={dadosHospede.cpf}
+                    onChange={(event) =>
+                      setDadosHospede((anterior) => ({
+                        ...anterior,
+                        cpf: event.target.value,
+                      }))
+                    }
+                    placeholder="000.000.000-00"
+                    minLength={11}
+                    maxLength={14}
+                    required
+                  />
+                </div>
+
+                <div className="col-md-6">
+                  <label htmlFor="hospede-telefone" className="form-label">
+                    Telefone (opcional)
+                  </label>
+                  <input
+                    id="hospede-telefone"
+                    className="form-control"
+                    type="tel"
+                    value={dadosHospede.telefone}
+                    onChange={(event) =>
+                      setDadosHospede((anterior) => ({
+                        ...anterior,
+                        telefone: event.target.value,
+                      }))
+                    }
+                    placeholder="(00) 00000-0000"
+                    maxLength={20}
+                  />
+                </div>
+              </div>
+
+              {resultadoReserva?.erro &&
+                resultadoReserva.quartoId === quartoPendente?.id && (
+                  <div className="alert alert-danger mt-3 mb-0" role="alert">
+                    {resultadoReserva.erro}
+                  </div>
+                )}
+
+              <div className="d-flex gap-2 mt-4">
+                <button
+                  className="btn btn-primary"
+                  type="submit"
+                  disabled={salvandoHospede}
+                >
+                  {salvandoHospede
+                    ? 'Cadastrando e reservando...'
+                    : 'Cadastrar e continuar'}
+                </button>
+
+                <button
+                  className="btn btn-outline-secondary"
+                  type="button"
+                  disabled={salvandoHospede}
+                  onClick={() => {
+                    setMostrarCadastroHospede(false)
+                    setQuartoPendente(null)
+                    setResultadoReserva(null)
+                  }}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {carregando && (
+        <div className="text-center py-5" role="status">
+          <div className="spinner-border text-primary" />
+          <p className="text-secondary mt-3">
+            Consultando hotéis e disponibilidade...
+          </p>
+        </div>
+      )}
+
+      {!carregando && pesquisou && (
+        <div className="mt-4">
+          <h3 className="h4 mb-3">Resultados da pesquisa</h3>
+
+          {resultados.length === 0 ? (
+            <div className="alert alert-info" role="status">
+              Nenhum hotel com quartos disponíveis foi encontrado
+              para os critérios informados.
+            </div>
+          ) : (
+            <div className="row g-3">
+              {resultados.map((hotel) => (
+                <div className="col-12" key={hotel.id}>
+                  <article className="card shadow-sm">
+                    <div className="card-body">
+                      <h4 className="card-title fw-bold">
+                        {hotel.nome}
+                      </h4>
+
+                      <p className="text-secondary mb-2">
+                        {hotel.cidade?.nome}
+                        {hotel.cidade?.uf
+                          ? ` - ${hotel.cidade.uf}`
+                          : ''}
+                      </p>
+
+                      {hotel.estrelas && (
+                        <p className="text-warning mb-2">
+                          {'★'.repeat(hotel.estrelas)}
+                          <span className="text-secondary ms-2">
+                            {hotel.estrelas} estrelas
+                          </span>
+                        </p>
+                      )}
+
+                      {hotel.endereco && (
+                        <p className="mb-2">{hotel.endereco}</p>
+                      )}
+
+                      {hotel.descricao && (
+                        <p className="text-secondary">
+                          {hotel.descricao}
+                        </p>
+                      )}
+
+                      {hotel.comodidades?.length > 0 && (
+                        <div className="mb-3">
+                          <strong>Comodidades:</strong>
+                          <ul className="mb-0">
+                            {hotel.comodidades.map((comodidade, index) => (
+                              <li key={comodidade.id || index}>
+                                {comodidade.nome || comodidade}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <hr />
+
+                      <h5 className="fw-bold">Quartos disponíveis</h5>
+                                      {hotel.quartos?.map((quarto) => (
+                        <div
+                          className="border rounded p-3 mt-2"
+                          key={quarto.id}
+                        >
+                          <div className="d-flex justify-content-between flex-wrap gap-2">
+                            <div>
+                              <strong>{quarto.tipo}</strong>
+                              <p className="text-secondary mb-0">
+                                Quarto {quarto.numero} · Capacidade:{' '}
+                                {quarto.capacidade} hóspedes
+                              </p>
+                            </div>
+
+                            <strong className="text-primary">
+                              {formatarPreco(quarto.preco_diaria)} / diária
+                            </strong>
+                          </div>
+
+                          <div className="mt-3">
+                            <button
+                              type="button"
+                              className="btn btn-success btn-sm"
+                              onClick={() => reservarQuarto(quarto)}
+                              disabled={reservandoId === quarto.id}
+                            >
+                              {reservandoId === quarto.id
+                                ? 'Reservando...'
+                                : 'Reservar quarto'}
+                            </button>
+
+                            {resultadoReserva?.quartoId === quarto.id && (
+                              <div
+                                className={`alert ${
+                                  resultadoReserva.erro
+                                    ? 'alert-danger'
+                                    : 'alert-success'
+                                } mt-2 mb-0`}
+                                role="status"
+                              >
+                                {resultadoReserva.erro ||
+                                  resultadoReserva.sucesso}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+
+                    </div>
+                  </article>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

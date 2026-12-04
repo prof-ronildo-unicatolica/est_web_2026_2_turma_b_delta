@@ -52,6 +52,7 @@ def solicitar_reserva(
     db: Session = Depends(get_db),
     usuario_atual=Depends(get_current_user),
 ):
+    # Sem hospede_id, o servico usa o perfil de hospede do usuario logado.
     reserva = ReservaService(db).solicitar(
         usuario_id=usuario_atual.id,
         pedido=PedidoReserva(
