@@ -1,5 +1,5 @@
-
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { consultarApi, emAndamento, formatarPreco } from '../reservasApi'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
@@ -12,13 +12,6 @@ const formularioInicial = {
   estrelas: '',
 }
 
-function formatarPreco(valor) {
-  return Number(valor).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
-}
-
 export default function BuscaHoteis({ account }) {
   const [formulario, setFormulario] = useState(formularioInicial)
   const [resultados, setResultados] = useState([])
@@ -27,7 +20,53 @@ export default function BuscaHoteis({ account }) {
   const [pesquisou, setPesquisou] = useState(false)
   const [reservandoId, setReservandoId] = useState(null)
   const [resultadoReserva, setResultadoReserva] = useState(null)
-  const [, setPerfilHospede] = useState(null)
+  const [criterios, setCriterios] = useState(null)
+  const [cidades, setCidades] = useState([])
+  const [checkout, setCheckout] = useState(null)
+  const [tarifa, setTarifa] = useState('reembolsavel')
+  const [reserva, setReserva] = useState(null)
+  const [opcoes, setOpcoes] = useState({ bebes: 0, berco: false, early_checkin: false, late_checkout: false })
+  const [servicos, setServicos] = useState([])
+  const [quantidades, setQuantidades] = useState({})
+  const [erroServicos, setErroServicos] = useState('')
+
+  useEffect(() => {
+    if (!account) return
+    const controller = new AbortController()
+    consultarApi('/servicos-adicionais', { signal: controller.signal }).then(setServicos).catch((error) => {
+      if (!controller.signal.aborted) setErroServicos(error.message)
+    })
+    return () => controller.abort()
+  }, [account])
+
+  function atualizarOpcao(campo, valor) {
+    setOpcoes((atual) => ({ ...atual, [campo]: valor }))
+    setCheckout(null)
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    consultarApi('/cidades', { signal: controller.signal }).then(setCidades).catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (!reserva || !emAndamento.includes(reserva.status)) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      consultarApi(`/reservas/${reserva.id}/status`, { signal: controller.signal })
+        .then(setReserva)
+        .catch((error) => {
+          if (!controller.signal.aborted) {
+            setReserva((atual) => ({ ...atual, erroConsulta: error.message }))
+          }
+        })
+    }, 3000)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [reserva])
   const [mostrarCadastroHospede, setMostrarCadastroHospede] = useState(false)
   const [dadosHospede, setDadosHospede] = useState({
     cpf: '',
@@ -50,6 +89,8 @@ export default function BuscaHoteis({ account }) {
     event.preventDefault()
     setErro('')
     setPesquisou(false)
+    setCheckout(null)
+    setResultadoReserva(null)
 
     if (formulario.check_out <= formulario.check_in) {
       setErro('A data de check-out deve ser posterior ao check-in.')
@@ -90,6 +131,7 @@ export default function BuscaHoteis({ account }) {
         )
       }
 
+      setCriterios(formulario)
       setResultados(dados)
       setPesquisou(true)
     } catch (error) {
@@ -99,36 +141,46 @@ export default function BuscaHoteis({ account }) {
     }
   }
 
-  async function enviarReserva(quarto, token) {
-    const resposta = await fetch(`${API_BASE}/reservas`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        quarto_id: quarto.id,
-        check_in: formulario.check_in,
-        check_out: formulario.check_out,
-        adultos: Number(formulario.adultos),
-        criancas: Number(formulario.criancas),
-      }),
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok) {
-      throw new Error(
-        typeof dados.detail === 'string'
-          ? dados.detail
-          : 'Não foi possível realizar a reserva.',
-      )
+  async function cotarQuarto(quarto) {
+    if (!account) {
+      setResultadoReserva({ quartoId: quarto.id, erro: 'Faça login para reservar.' })
+      return
     }
 
-    setResultadoReserva({
-      quartoId: quarto.id,
-      sucesso: `Reserva criada! Código: ${dados.id}. Status: ${dados.status}.`,
+    setResultadoReserva(null)
+    setCheckout(null)
+    setReservandoId(quarto.id)
+    const pedido = {
+      quarto_id: quarto.id,
+      check_in: criterios.check_in,
+      check_out: criterios.check_out,
+      adultos: Number(criterios.adultos),
+      criancas: Number(criterios.criancas),
+      tipo_tarifa: tarifa,
+      ...opcoes,
+      berco: opcoes.bebes > 0 && opcoes.berco,
+      servicos: servicos.filter((servico) => quantidades[servico.id] > 0)
+        .map((servico) => ({ servico_id: servico.id, quantidade: quantidades[servico.id] })),
+    }
+    try {
+      const orcamento = await consultarApi('/reservas/orcamento', { method: 'POST', body: pedido })
+      setCheckout({ pedido, orcamento, chave: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('') })
+    } catch (error) {
+      setResultadoReserva({ quartoId: quarto.id, erro: error.message })
+    } finally {
+      setReservandoId(null)
+    }
+  }
+
+  async function enviarReserva() {
+    const dados = await consultarApi('/reservas', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': checkout.chave },
+      body: checkout.pedido,
     })
+    setReserva(dados)
+    setCheckout(null)
+    setResultadoReserva(null)
   }
 
   async function reservarQuarto(quarto) {
@@ -168,8 +220,7 @@ export default function BuscaHoteis({ account }) {
         )
       }
 
-      setPerfilHospede(dados)
-      await enviarReserva(quarto, token)
+      await enviarReserva()
     } catch (error) {
       setResultadoReserva({
         quartoId: quarto.id,
@@ -220,12 +271,11 @@ export default function BuscaHoteis({ account }) {
         )
       }
 
-      setPerfilHospede(dados)
       setMostrarCadastroHospede(false)
 
       if (quartoPendente) {
         setReservandoId(quartoPendente.id)
-        await enviarReserva(quartoPendente, token)
+        await enviarReserva()
         setQuartoPendente(null)
       }
     } catch (error) {
@@ -266,10 +316,16 @@ export default function BuscaHoteis({ account }) {
                 value={formulario.cidade}
                 onChange={atualizarCampo}
                 placeholder="Ex.: Fortaleza"
+                list="cidades-disponiveis"
                 minLength={1}
                 maxLength={100}
                 required
               />
+              <datalist id="cidades-disponiveis">
+                {cidades.map((cidade) => (
+                  <option key={cidade.id} value={cidade.nome}>{cidade.uf}</option>
+                ))}
+              </datalist>
             </div>
 
             <div className="col-md-4">
@@ -367,7 +423,7 @@ export default function BuscaHoteis({ account }) {
           <button
             className="btn btn-primary mt-4 px-4"
             type="submit"
-            disabled={carregando}
+            disabled={carregando || Boolean(reservandoId) || mostrarCadastroHospede}
           >
             {carregando ? 'Pesquisando...' : 'Buscar hotéis'}
           </button>
@@ -487,6 +543,15 @@ export default function BuscaHoteis({ account }) {
         </div>
       )}
 
+      {reserva && (
+        <div className="alert alert-info mt-3" role="status">
+          <strong>Reserva {reserva.id}</strong>
+          <p className="mb-0">Status: {reserva.status} · {formatarPreco(reserva.valor_total)}</p>
+          {reserva.motivo_recusa && <p className="mb-0">{reserva.motivo_recusa}</p>}
+          {reserva.erroConsulta && <p className="mb-0">{reserva.erroConsulta} Tentando novamente.</p>}
+        </div>
+      )}
+
       {carregando && (
         <div className="text-center py-5" role="status">
           <div className="spinner-border text-primary" />
@@ -500,6 +565,61 @@ export default function BuscaHoteis({ account }) {
         <div className="mt-4">
           <h3 className="h4 mb-3">Resultados da pesquisa</h3>
 
+          {resultados.length > 0 && (
+            <label className="form-label mb-3">
+              Tarifa
+              <select className="form-select" value={tarifa}
+                disabled={Boolean(reservandoId) || mostrarCadastroHospede}
+                onChange={(event) => { setTarifa(event.target.value); setCheckout(null) }}>
+                <option value="reembolsavel">Reembolsável</option>
+                <option value="nao_reembolsavel">Não reembolsável</option>
+              </select>
+            </label>
+          )}
+          {account && resultados.length > 0 && (
+            <fieldset className="border rounded p-3 mb-3" disabled={Boolean(reservandoId) || mostrarCadastroHospede}>
+              <legend className="float-none w-auto px-2 fs-6">Opções da estadia</legend>
+              <div className="d-flex flex-wrap gap-3 align-items-end">
+                <label className="form-label mb-0">
+                  Bebês (até 5 anos)
+                  <select className="form-select" value={opcoes.bebes}
+                    onChange={(event) => atualizarOpcao('bebes', Number(event.target.value))}>
+                    {Array.from({ length: 11 }, (_, numero) => <option key={numero}>{numero}</option>)}
+                  </select>
+                </label>
+                {[
+                  ['berco', 'Solicitar berço'],
+                  ['early_checkin', 'Entrada antecipada'],
+                  ['late_checkout', 'Saída tardia'],
+                ].map(([campo, label]) => (
+                  <label className="form-check" key={campo}>
+                    <input type="checkbox" className="form-check-input"
+                      checked={campo === 'berco' && !opcoes.bebes ? false : opcoes[campo]}
+                      disabled={campo === 'berco' && !opcoes.bebes}
+                      onChange={(event) => atualizarOpcao(campo, event.target.checked)} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              {erroServicos && <p className="text-danger">Serviços adicionais: {erroServicos}</p>}
+              {servicos.length > 0 && (
+                <div className="d-flex flex-wrap gap-3 mt-3">
+                  {servicos.map((servico) => (
+                    <label className="form-label mb-0" key={servico.id}>
+                      {servico.nome}
+                      <select className="form-select" value={quantidades[servico.id] || 0}
+                        onChange={(event) => {
+                          setQuantidades((atual) => ({ ...atual, [servico.id]: Number(event.target.value) }))
+                          setCheckout(null)
+                        }}>
+                        {Array.from({ length: 11 }, (_, numero) => <option key={numero}>{numero}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          )}
           {resultados.length === 0 ? (
             <div className="alert alert-info" role="status">
               Nenhum hotel com quartos disponíveis foi encontrado
@@ -557,7 +677,7 @@ export default function BuscaHoteis({ account }) {
                       <hr />
 
                       <h5 className="fw-bold">Quartos disponíveis</h5>
-                                      {hotel.quartos?.map((quarto) => (
+                      {hotel.quartos?.map((quarto) => (
                         <div
                           className="border rounded p-3 mt-2"
                           key={quarto.id}
@@ -580,26 +700,36 @@ export default function BuscaHoteis({ account }) {
                             <button
                               type="button"
                               className="btn btn-success btn-sm"
-                              onClick={() => reservarQuarto(quarto)}
-                              disabled={reservandoId === quarto.id}
+                              onClick={() => cotarQuarto(quarto)}
+                              disabled={Boolean(reservandoId) || mostrarCadastroHospede}
                             >
                               {reservandoId === quarto.id
-                                ? 'Reservando...'
-                                : 'Reservar quarto'}
+                                ? 'Aguarde...'
+                                : 'Consultar preço'}
                             </button>
 
-                            {resultadoReserva?.quartoId === quarto.id && (
-                              <div
-                                className={`alert ${
-                                  resultadoReserva.erro
-                                    ? 'alert-danger'
-                                    : 'alert-success'
-                                } mt-2 mb-0`}
-                                role="status"
-                              >
-                                {resultadoReserva.erro ||
-                                  resultadoReserva.sucesso}
+                            {checkout?.pedido.quarto_id === quarto.id && (
+                              <div className="border rounded p-3 mt-2">
+                                <p className="mb-2">
+                                  {checkout.pedido.check_in} a {checkout.pedido.check_out} ·
+                                  Total estimado {formatarPreco(checkout.orcamento.valor_total)}
+                                </p>
+                                <p className="small mb-2">
+                                Hospedagem {formatarPreco(checkout.orcamento.detalhamento_preco.subtotal_hospedagem)} ·
+                                Desconto {formatarPreco(checkout.orcamento.detalhamento_preco.desconto_nao_reembolsavel)} ·
+                                Serviços {formatarPreco(checkout.orcamento.detalhamento_preco.subtotal_servicos)}
+                              </p>
+                              <button type="button" className="btn btn-primary btn-sm"
+                                  disabled={Boolean(reservandoId) || mostrarCadastroHospede}
+                                  onClick={() => reservarQuarto(quarto)}>
+                                  Confirmar reserva
+                                </button>
                               </div>
+                            )}
+                            {resultadoReserva?.quartoId === quarto.id && (
+                              <p className="alert alert-danger mt-2 mb-0" role="alert">
+                                {resultadoReserva.erro}
+                              </p>
                             )}
                           </div>
                         </div>

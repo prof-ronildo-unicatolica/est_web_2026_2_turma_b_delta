@@ -9,6 +9,7 @@ import VideoComponent from './components/VideoComponent'
 import InteractiveExamples from './components/InteractiveExamples'
 import HoteisRaw from './components/HoteisRaw'
 import BuscaHoteis from './components/BuscaHoteis'
+import PainelReservas from './components/PainelReservas'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 const TOKEN_KEY = 'reservas_access_token'
@@ -162,6 +163,7 @@ export default function App() {
             <div className="d-flex align-items-center gap-2">
               {account ? (
                 <>
+                  <a className="nav-link text-light" href="#painel-reservas">Reservas</a>
                   <span className="badge text-bg-secondary">
                     {account.is_admin ? 'Administrador' : 'Hóspede'}
                   </span>
@@ -238,7 +240,8 @@ export default function App() {
           </div>
         </header>
 
-       <BuscaHoteis account={account} />
+        <BuscaHoteis key={account?.email ?? 'visitante'} account={account} />
+        {account && <PainelReservas key={account.email} admin={account.is_admin} />}
 
         {loading && (
           <div className="text-center my-5 py-5">

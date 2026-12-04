@@ -320,17 +320,7 @@ class ReservaService:
     def _registrar_solicitacao(
         self, hospede: Hospede, pedido: PedidoReserva, chave_idempotencia: str | None
     ) -> Reserva:
-        diarias = validar_periodo(pedido.check_in, pedido.check_out)
-        quarto = self.quartos.get_by_id(pedido.quarto_id)
-        if quarto is None:
-            raise RecursoNaoEncontradoError(
-                f"Nao existe quarto com id '{pedido.quarto_id}'."
-            )
-        self._validar_ocupacao(quarto, pedido)
-        if self.repository.existe_conflito(quarto.id, pedido.check_in, pedido.check_out):
-            raise QuartoIndisponivelError(
-                "O quarto ja possui uma reserva ativa nesse periodo."
-            )
+        quarto, diarias = self._validar_quarto_e_periodo(pedido)
         if self.repository.existe_solicitacao_ativa(
             hospede.id, quarto.id, pedido.check_in, pedido.check_out
         ):
@@ -377,6 +367,24 @@ class ReservaService:
         )
         self.db.commit()
         return reserva
+
+    def cotar(self, pedido: PedidoReserva) -> Orcamento:
+        quarto, diarias = self._validar_quarto_e_periodo(pedido)
+        return self._orcar(quarto, pedido, diarias, self._servicos_cobrados(pedido.servicos))
+
+    def _validar_quarto_e_periodo(self, pedido: PedidoReserva) -> tuple[Quarto, int]:
+        diarias = validar_periodo(pedido.check_in, pedido.check_out)
+        quarto = self.quartos.get_by_id(pedido.quarto_id)
+        if quarto is None:
+            raise RecursoNaoEncontradoError(
+                f"Nao existe quarto com id '{pedido.quarto_id}'."
+            )
+        self._validar_ocupacao(quarto, pedido)
+        if self.repository.existe_conflito(quarto.id, pedido.check_in, pedido.check_out):
+            raise QuartoIndisponivelError(
+                "O quarto ja possui uma reserva ativa nesse periodo."
+            )
+        return quarto, diarias
 
     def _validar_ocupacao(self, quarto: Quarto, pedido: PedidoReserva) -> None:
         pessoas = pedido.adultos + pedido.criancas + pedido.bebes
