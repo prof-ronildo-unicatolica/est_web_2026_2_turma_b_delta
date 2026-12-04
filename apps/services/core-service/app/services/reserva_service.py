@@ -44,6 +44,7 @@ from app.services.precificacao import (
     fim_da_estadia,
     inicio_da_estadia,
     multiplicador_do_dia,
+    prazo_cancelamento_gratuito,
     total_do_servico,
     valor_primeira_noite,
 )
@@ -510,37 +511,8 @@ class ReservaService:
             raise RecursoNaoEncontradoError(
                 f"Nao existe reserva com id '{reserva_id}'."
             )
-        if reserva.status == StatusReserva.PROCESSANDO:
-            raise TransicaoDeStatusInvalidaError(
-                "O pagamento da reserva esta em processamento; tente novamente "
-                "em instantes."
-            )
-
         momento = relogio.agora()
-        if reserva.status in StatusReserva.AGUARDANDO:
-            # Ainda nao houve cobranca: nada a reter nem a devolver.
-            multa = reembolso = ZERO
-        elif reserva.status == StatusReserva.CONFIRMADA:
-            if momento >= inicio_da_estadia(reserva.check_in):
-                raise TransicaoDeStatusInvalidaError(
-                    "Nao e possivel cancelar depois do horario de check-in."
-                )
-            resultado = calcular_cancelamento(
-                tipo_tarifa=reserva.tipo_tarifa,
-                valor_pago=reserva.valor_total,
-                valor_uma_diaria=valor_primeira_noite(
-                    reserva.detalhamento_preco,
-                    reserva.valor_total,
-                    (reserva.check_out - reserva.check_in).days,
-                ),
-                check_in=reserva.check_in,
-                momento=momento,
-            )
-            multa, reembolso = resultado.multa, resultado.reembolso
-        else:
-            raise TransicaoDeStatusInvalidaError(
-                f"Nao e possivel cancelar uma reserva com status {reserva.status}."
-            )
+        multa, reembolso = self._valores_do_cancelamento(reserva, momento)
 
         reserva.valor_multa = multa
         reserva.valor_reembolso = reembolso
@@ -559,6 +531,70 @@ class ReservaService:
         )
         self.db.commit()
         return self.buscar(reserva_id)
+
+    def _valores_do_cancelamento(
+        self, reserva: Reserva, momento
+    ) -> tuple[Decimal, Decimal]:
+        """(multa, reembolso) de cancelar agora; erro se o status nao permite."""
+        if reserva.status == StatusReserva.PROCESSANDO:
+            raise TransicaoDeStatusInvalidaError(
+                "O pagamento da reserva esta em processamento; tente novamente "
+                "em instantes."
+            )
+        if reserva.status in StatusReserva.AGUARDANDO:
+            # Ainda nao houve cobranca: nada a reter nem a devolver.
+            return ZERO, ZERO
+        if reserva.status != StatusReserva.CONFIRMADA:
+            raise TransicaoDeStatusInvalidaError(
+                f"Nao e possivel cancelar uma reserva com status {reserva.status}."
+            )
+        if momento >= inicio_da_estadia(reserva.check_in):
+            raise TransicaoDeStatusInvalidaError(
+                "Nao e possivel cancelar depois do horario de check-in."
+            )
+        resultado = calcular_cancelamento(
+            tipo_tarifa=reserva.tipo_tarifa,
+            valor_pago=reserva.valor_total,
+            valor_uma_diaria=valor_primeira_noite(
+                reserva.detalhamento_preco,
+                reserva.valor_total,
+                (reserva.check_out - reserva.check_in).days,
+            ),
+            check_in=reserva.check_in,
+            momento=momento,
+        )
+        return resultado.multa, resultado.reembolso
+
+    def previa_cancelamento(
+        self, reserva_id: uuid.UUID, usuario_id: uuid.UUID, is_admin: bool = False
+    ) -> dict:
+        """Mostra multa e reembolso de cancelar agora, sem cancelar."""
+        reserva = self.buscar_do_usuario(reserva_id, usuario_id, is_admin)
+        previa = {
+            "reserva_id": reserva.id,
+            "tipo_tarifa": reserva.tipo_tarifa,
+            "cancelamento_gratuito_ate": (
+                prazo_cancelamento_gratuito(reserva.check_in)
+                if reserva.tipo_tarifa == TipoTarifa.REEMBOLSAVEL
+                else None
+            ),
+        }
+        try:
+            multa, reembolso = self._valores_do_cancelamento(reserva, relogio.agora())
+        except TransicaoDeStatusInvalidaError as erro:
+            return {
+                **previa,
+                "pode_cancelar": False,
+                "motivo": str(erro),
+                "valor_multa": ZERO,
+                "valor_reembolso": ZERO,
+            }
+        return {
+            **previa,
+            "pode_cancelar": True,
+            "valor_multa": multa,
+            "valor_reembolso": reembolso,
+        }
 
     def avaliar(
         self,

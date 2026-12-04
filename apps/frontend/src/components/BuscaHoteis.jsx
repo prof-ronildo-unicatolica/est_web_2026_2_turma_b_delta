@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { consultarApi, emAndamento, formatarPreco } from '../reservasApi'
+import AvaliacoesHotel from './AvaliacoesHotel'
+import CalendarioPrecos from './CalendarioPrecos'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
@@ -12,7 +14,7 @@ const formularioInicial = {
   estrelas: '',
 }
 
-export default function BuscaHoteis({ account }) {
+export default function BuscaHoteis({ account, favoritos, onAlternarFavorito }) {
   const [formulario, setFormulario] = useState(formularioInicial)
   const [resultados, setResultados] = useState([])
   const [erro, setErro] = useState('')
@@ -29,6 +31,7 @@ export default function BuscaHoteis({ account }) {
   const [servicos, setServicos] = useState([])
   const [quantidades, setQuantidades] = useState({})
   const [erroServicos, setErroServicos] = useState('')
+  const [calendarioQuartoId, setCalendarioQuartoId] = useState(null)
 
   useEffect(() => {
     if (!account) return
@@ -85,33 +88,44 @@ export default function BuscaHoteis({ account }) {
     }))
   }
 
-  async function buscarHoteis(event) {
+  function buscarHoteis(event) {
     event.preventDefault()
+    pesquisar(formulario)
+  }
+
+  function usarDatasDoCalendario(checkIn, checkOut) {
+    const novos = { ...criterios, check_in: checkIn, check_out: checkOut }
+    setFormulario(novos)
+    setCalendarioQuartoId(null)
+    pesquisar(novos)
+  }
+
+  async function pesquisar(dados) {
     setErro('')
     setPesquisou(false)
     setCheckout(null)
     setResultadoReserva(null)
 
-    if (formulario.check_out <= formulario.check_in) {
+    if (dados.check_out <= dados.check_in) {
       setErro('A data de check-out deve ser posterior ao check-in.')
       return
     }
 
-    if (Number(formulario.adultos) + Number(formulario.criancas) < 1) {
+    if (Number(dados.adultos) + Number(dados.criancas) < 1) {
       setErro('Informe pelo menos um hóspede.')
       return
     }
 
     const parametros = new URLSearchParams({
-      cidade: formulario.cidade.trim(),
-      check_in: formulario.check_in,
-      check_out: formulario.check_out,
-      adultos: formulario.adultos,
-      criancas: formulario.criancas,
+      cidade: dados.cidade.trim(),
+      check_in: dados.check_in,
+      check_out: dados.check_out,
+      adultos: dados.adultos,
+      criancas: dados.criancas,
     })
 
-    if (formulario.estrelas) {
-      parametros.set('estrelas', formulario.estrelas)
+    if (dados.estrelas) {
+      parametros.set('estrelas', dados.estrelas)
     }
 
     setCarregando(true)
@@ -121,18 +135,18 @@ export default function BuscaHoteis({ account }) {
         `${API_BASE}/hoteis/busca?${parametros.toString()}`,
       )
 
-      const dados = await resposta.json()
+      const resultado = await resposta.json()
 
       if (!resposta.ok) {
         throw new Error(
-          typeof dados.detail === 'string'
-            ? dados.detail
+          typeof resultado.detail === 'string'
+            ? resultado.detail
             : 'Não foi possível realizar a pesquisa.',
         )
       }
 
-      setCriterios(formulario)
-      setResultados(dados)
+      setCriterios(dados)
+      setResultados(resultado)
       setPesquisou(true)
     } catch (error) {
       setErro(error.message || 'Erro ao conectar com o servidor.')
@@ -623,9 +637,21 @@ export default function BuscaHoteis({ account }) {
                 <div className="col-12" key={hotel.id}>
                   <article className="card shadow-sm">
                     <div className="card-body">
-                      <h4 className="card-title fw-bold">
-                        {hotel.nome}
-                      </h4>
+                      <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <h4 className="card-title fw-bold mb-0">
+                          {hotel.nome}
+                        </h4>
+                        {onAlternarFavorito && (
+                          <button
+                            type="button"
+                            className="btn btn-outline-danger btn-sm"
+                            aria-pressed={Boolean(favoritos?.has(hotel.id))}
+                            onClick={() => onAlternarFavorito(hotel)}
+                          >
+                            {favoritos?.has(hotel.id) ? '♥ Favorito' : '♡ Favoritar'}
+                          </button>
+                        )}
+                      </div>
 
                       <p className="text-secondary mb-2">
                         {hotel.cidade?.nome}
@@ -648,6 +674,7 @@ export default function BuscaHoteis({ account }) {
                           ? 'Sem avaliações'
                           : `Avaliação: ${hotel.media_avaliacoes.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/5`}
                       </p>
+                      {hotel.media_avaliacoes != null && <AvaliacoesHotel hotelId={hotel.id} />}
 
                       {hotel.endereco && (
                         <p className="mb-2">{hotel.endereco}</p>
@@ -705,6 +732,23 @@ export default function BuscaHoteis({ account }) {
                                 ? 'Aguarde...'
                                 : 'Consultar preço'}
                             </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline-secondary btn-sm ms-2"
+                              aria-expanded={calendarioQuartoId === quarto.id}
+                              onClick={() => setCalendarioQuartoId(
+                                (atual) => (atual === quarto.id ? null : quarto.id),
+                              )}
+                            >
+                              {calendarioQuartoId === quarto.id ? 'Fechar calendário' : 'Ver calendário'}
+                            </button>
+                            {calendarioQuartoId === quarto.id && (
+                              <CalendarioPrecos
+                                quarto={quarto}
+                                dataInicial={criterios?.check_in}
+                                onEscolher={usarDatasDoCalendario}
+                              />
+                            )}
 
                             {checkout?.pedido.quarto_id === quarto.id && (
                               <div className="border rounded p-3 mt-2">

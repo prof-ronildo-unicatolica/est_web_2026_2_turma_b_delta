@@ -229,3 +229,33 @@ class AvaliacaoResponseSchema(BaseModel):
     nota: int
     comentario: str | None = None
     criada_em: datetime
+
+
+class AvaliacaoPublicaSchema(BaseModel):
+    """Avaliacao exibida na pagina do hotel: so o primeiro nome e a inicial."""
+
+    autor: str
+    nota: int
+    comentario: str | None = None
+    criada_em: datetime
+
+
+class AvaliacoesDoHotelSchema(BaseModel):
+    hotel_id: uuid.UUID
+    media: float | None = Field(description="Media das notas; nula sem avaliacoes.")
+    total: int
+    avaliacoes: list[AvaliacaoPublicaSchema]
+
+
+class CancelamentoPreviaSchema(BaseModel):
+    """O que aconteceria se a reserva fosse cancelada agora."""
+
+    reserva_id: uuid.UUID
+    pode_cancelar: bool
+    motivo: str | None = Field(
+        default=None, description="Por que nao pode cancelar, quando for o caso."
+    )
+    tipo_tarifa: str
+    valor_multa: Decimal
+    valor_reembolso: Decimal
+    cancelamento_gratuito_ate: datetime | None = None
