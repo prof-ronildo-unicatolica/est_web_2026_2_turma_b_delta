@@ -198,17 +198,29 @@ class CatalogoService:
             raise DadosInvalidosError(
                 "adultos_inclusos nao pode passar da capacidade do quarto."
             )
-        if "capacidade" in dados and capacidade < quarto.capacidade:
+        max_adultos = dados.get("max_adultos", quarto.max_adultos)
+        max_criancas = dados.get("max_criancas", quarto.max_criancas)
+        if any(limite is not None and limite > capacidade for limite in (max_adultos, max_criancas)):
+            raise DadosInvalidosError("Os limites por faixa não podem exceder a capacidade total.")
+        if {"capacidade", "max_adultos", "max_criancas"} & dados.keys():
             # Diminuir a capacidade nao pode invalidar reserva que ainda vai ocorrer.
-            maior_reserva_ativa = (
-                self.db.query(func.max(Reserva.hospedes_quantidade))
+            maior_total, maior_adultos, maior_criancas = (
+                self.db.query(
+                    func.max(Reserva.hospedes_quantidade),
+                    func.max(Reserva.adultos),
+                    func.max(Reserva.criancas),
+                )
                 .filter(
                     Reserva.quarto_id == quarto.id,
                     Reserva.status.in_(StatusReserva.ATIVAS),
                 )
-                .scalar()
+                .one()
             )
-            if maior_reserva_ativa and maior_reserva_ativa > capacidade:
+            if (
+                (maior_total or 0) > capacidade
+                or (max_adultos is not None and (maior_adultos or 0) > max_adultos)
+                or (max_criancas is not None and (maior_criancas or 0) > max_criancas)
+            ):
                 raise ConflitoDeDadosError(
                     "Ha reservas em andamento com mais hospedes que a nova capacidade."
                 )

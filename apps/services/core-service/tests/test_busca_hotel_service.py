@@ -128,6 +128,9 @@ def test_busca_aplica_filtros_de_cidade_estrelas_e_capacidade(
         db_session, hotel_correto, "101", capacidade=3
     )
     criar_quarto(db_session, hotel_correto, "102", capacidade=1)
+    sem_criancas = criar_quarto(db_session, hotel_correto, "103", capacidade=4)
+    sem_criancas.max_criancas = 0
+    db_session.flush()
 
     documentos = [
         documento_hotel(hotel_correto),
@@ -149,6 +152,7 @@ def test_busca_aplica_filtros_de_cidade_estrelas_e_capacidade(
 
     assert len(resultados) == 1
     assert resultados[0]["nome"] == "Hotel Correto"
+    assert resultados[0]["media_avaliacoes"] is None
     assert len(resultados[0]["quartos"]) == 1
     assert resultados[0]["quartos"][0]["id"] == str(quarto_compativel.id)
 

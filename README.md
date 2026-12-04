@@ -25,10 +25,12 @@ git clone <url-ssh-deste-repositorio>
 cd <pasta-do-repositorio>
 
 # 2. Suba a stack completa (a primeira vez demora alguns minutos)
+cp .env.exemplo .env
+# Preencha o .env antes de continuar.
 docker compose up -d --build
 
 # 3. Confirme que a API respondeu
-curl http://localhost:8000/health
+curl http://localhost:8000/api/v1/health
 ```
 
 | Serviço | Endereço |
@@ -76,3 +78,15 @@ git push -u origin feature/minha-tarefa
 
 Plano de ensino, arquitetura, roadmap das sprints e guias de instalação:
 https://github.com/prof-ronildo-unicatolica/estagio-desenvolvimento-web
+
+
+## Demonstração do sistema
+
+1. Prepare o administrador conforme o [guia do backend](apps/services/core-service/README.md#3-administrador-e-credenciais-antigas) e execute `docker compose exec core-service poetry run python -m app.core.seed_catalogo`.
+2. No frontend, crie uma conta de hóspede e busque um hotel em Quixadá com datas futuras. Consulte o preço com opcionais, complete o perfil, confirme a reserva e acompanhe o status em **Reservas**.
+3. Entre como administrador. Em **Catálogo**, gerencie os cadastros da rede. Em **Reservas**, consulte o histórico de auditoria pelo código da reserva.
+4. Confira a API no [Swagger local](http://localhost:8000/docs). Importe [a coleção Postman](docs/hotelaria.postman_collection.json) para repetir o fluxo pela API.
+
+Na defesa, demonstre como o PostgreSQL controla reservas concorrentes, como o
+RabbitMQ separa a solicitação do pagamento e como o MongoDB mantém a projeção
+do catálogo e a auditoria.

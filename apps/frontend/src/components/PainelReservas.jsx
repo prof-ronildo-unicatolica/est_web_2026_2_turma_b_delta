@@ -137,6 +137,12 @@ export default function PainelReservas({ admin }) {
           {reserva.valor_reembolso !== null && (
             <p>Multa {formatarPreco(reserva.valor_multa)} · Reembolso {formatarPreco(reserva.valor_reembolso)}</p>
           )}
+          {reserva.status === 'confirmada' && reserva.data_limite_cancelamento && (
+            <p>Cancelamento gratuito até {new Date(reserva.data_limite_cancelamento).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' })} (horário do hotel).</p>
+          )}
+          {reserva.status === 'confirmada' && !reserva.data_limite_cancelamento && (
+            <p>Tarifa não reembolsável. O cancelamento retém o valor da reserva.</p>
+          )}
           {cancelaveis.includes(reserva.status) && (
             <button type="button" className="btn btn-outline-danger btn-sm" disabled={ocupado}
               onClick={() => cancelar(reserva)}>Cancelar reserva</button>
