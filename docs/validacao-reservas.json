@@ -1,0 +1,14 @@
+{
+  "amostras": 60,
+  "concorrencia": 4,
+  "confirmadas": 60,
+  "p50_ms": 172.24,
+  "p95_ms": 206.02,
+  "max_ms": 233.69,
+  "acima_de_200_ms": 6,
+  "eventos_auditoria": [
+    "PAGAMENTO_APROVADO",
+    "RESERVA_EM_FILA",
+    "RESERVA_SOLICITADA"
+  ]
+}

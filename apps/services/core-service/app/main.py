@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.catalogo import router as catalogo_router
@@ -74,6 +75,15 @@ def registrar_tratadores_de_erro(aplicacao: FastAPI) -> None:
             return tratador
 
         aplicacao.add_exception_handler(excecao, criar_tratador(codigo))
+
+
+@app.exception_handler(InterfaceError)
+@app.exception_handler(OperationalError)
+async def banco_indisponivel(request: Request, erro: Exception):
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Banco de dados temporariamente indisponível."},
+    )
 
 
 registrar_tratadores_de_erro(app)

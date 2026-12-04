@@ -74,6 +74,8 @@ class QuartoUpdateSchema(BaseModel):
     numero: str | None = Field(default=None, min_length=1, max_length=10)
     tipo: str | None = Field(default=None, min_length=3, max_length=20)
     capacidade: int | None = Field(default=None, gt=0, le=10)
+    max_adultos: int | None = Field(default=None, ge=1, le=10)
+    max_criancas: int | None = Field(default=None, ge=0, le=10)
     preco_diaria: Decimal | None = Field(
         default=None, gt=0, max_digits=10, decimal_places=2
     )

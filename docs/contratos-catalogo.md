@@ -87,6 +87,7 @@ em poucos segundos.
 Campos:
 - `numero` (1–10) e `tipo` (3–20).
 - `capacidade`: total de pessoas, de 1 a 10.
+- `max_adultos` e `max_criancas`: limites opcionais por faixa, sem exceder a capacidade total. Um limite nulo usa a capacidade total.
 - `preco_diaria`: maior que 0.
 - `adultos_inclusos`: adultos cobertos pela diária, de 1 até a capacidade.
   Se não for informado, vale a capacidade.
@@ -112,6 +113,7 @@ rede.
 | Método | Rota | Acesso | Observação |
 |---|---|---|---|
 | GET | `/servicos-adicionais` | Público | Só os ativos |
+| GET | `/servicos-adicionais/admin` | Admin | Inclui serviços inativos para reativação |
 | POST | `/servicos-adicionais` | Admin | `409` se o nome já existir |
 | PATCH | `/servicos-adicionais/{id}` | Admin | `{"ativo": true}` reativa |
 | DELETE | `/servicos-adicionais/{id}` | Admin | Desativa (não apaga) |

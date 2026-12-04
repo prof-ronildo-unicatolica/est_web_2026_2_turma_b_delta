@@ -290,7 +290,7 @@ export default function BuscaHoteis({ account }) {
   }
 
   return (
-    <section className="mb-5">
+    <section id="busca-hoteis" className="mb-5">
       <div className="bg-white rounded shadow-sm p-4">
         <div className="mb-4">
           <p className="text-primary fw-bold text-uppercase small mb-1">
@@ -309,23 +309,15 @@ export default function BuscaHoteis({ account }) {
               <label htmlFor="busca-cidade" className="form-label">
                 Cidade
               </label>
-              <input
-                id="busca-cidade"
-                className="form-control"
-                name="cidade"
-                value={formulario.cidade}
-                onChange={atualizarCampo}
-                placeholder="Ex.: Fortaleza"
-                list="cidades-disponiveis"
-                minLength={1}
-                maxLength={100}
-                required
-              />
-              <datalist id="cidades-disponiveis">
+              <select id="busca-cidade" className="form-select" name="cidade"
+                value={formulario.cidade} onChange={atualizarCampo} required>
+                <option value="">Selecione a cidade</option>
                 {cidades.map((cidade) => (
-                  <option key={cidade.id} value={cidade.nome}>{cidade.uf}</option>
+                  <option key={cidade.id} value={cidade.nome}>
+                    {cidade.nome}{cidade.uf && ` – ${cidade.uf}`}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
 
             <div className="col-md-4">
@@ -545,7 +537,7 @@ export default function BuscaHoteis({ account }) {
 
       {reserva && (
         <div className="alert alert-info mt-3" role="status">
-          <strong>Reserva {reserva.id}</strong>
+          <strong>{reserva.status === 'confirmada' ? 'Voucher de confirmação' : 'Reserva'} {reserva.id}</strong>
           <p className="mb-0">Status: {reserva.status} · {formatarPreco(reserva.valor_total)}</p>
           {reserva.motivo_recusa && <p className="mb-0">{reserva.motivo_recusa}</p>}
           {reserva.erroConsulta && <p className="mb-0">{reserva.erroConsulta} Tentando novamente.</p>}
@@ -651,6 +643,12 @@ export default function BuscaHoteis({ account }) {
                         </p>
                       )}
 
+                      <p className="mb-2">
+                        {hotel.media_avaliacoes == null
+                          ? 'Sem avaliações'
+                          : `Avaliação: ${hotel.media_avaliacoes.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/5`}
+                      </p>
+
                       {hotel.endereco && (
                         <p className="mb-2">{hotel.endereco}</p>
                       )}
@@ -687,7 +685,7 @@ export default function BuscaHoteis({ account }) {
                               <strong>{quarto.tipo}</strong>
                               <p className="text-secondary mb-0">
                                 Quarto {quarto.numero} · Capacidade:{' '}
-                                {quarto.capacidade} hóspedes
+                                {quarto.capacidade} hóspedes no total · até {quarto.max_adultos} adultos e {quarto.max_criancas} crianças
                               </p>
                             </div>
 

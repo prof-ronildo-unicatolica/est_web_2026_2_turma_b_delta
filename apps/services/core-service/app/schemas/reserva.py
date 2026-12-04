@@ -10,11 +10,14 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    computed_field,
     field_validator,
     model_validator,
 )
 
+from app.models.reserva import TipoTarifa
 from app.schemas.hotel import HotelResponseSchema
+from app.services.precificacao import prazo_cancelamento_gratuito
 
 
 class HospedeCreateSchema(BaseModel):
@@ -47,6 +50,8 @@ class QuartoCreateSchema(BaseModel):
     numero: str = Field(min_length=1, max_length=10)
     tipo: str = Field(min_length=3, max_length=20)
     capacidade: int = Field(gt=0, le=10)
+    max_adultos: int | None = Field(default=None, ge=1, le=10)
+    max_criancas: int | None = Field(default=None, ge=0, le=10)
     preco_diaria: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     adultos_inclusos: int | None = Field(
         default=None,
@@ -79,6 +84,8 @@ class QuartoResponseSchema(BaseModel):
     numero: str
     tipo: str
     capacidade: int
+    max_adultos: int | None = None
+    max_criancas: int | None = None
     preco_diaria: Decimal
     adultos_inclusos: int
     valor_adulto_extra: Decimal
@@ -180,6 +187,13 @@ class ReservaResponseSchema(BaseModel):
     hospede: HospedeResponseSchema
     quarto: QuartoResponseSchema
 
+
+    @computed_field
+    @property
+    def data_limite_cancelamento(self) -> datetime | None:
+        if self.tipo_tarifa == TipoTarifa.REEMBOLSAVEL:
+            return prazo_cancelamento_gratuito(self.check_in)
+        return None
 
 class HistoricoReservaSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)

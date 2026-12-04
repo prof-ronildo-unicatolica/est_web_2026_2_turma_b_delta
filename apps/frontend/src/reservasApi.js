@@ -13,9 +13,15 @@ export async function consultarApi(path, { body, headers, ...options } = {}) {
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
+    if (response.status === 401 && token && sessionStorage.getItem('reservas_access_token') === token) {
+      sessionStorage.removeItem('reservas_access_token')
+      window.dispatchEvent(new Event('reservas-sessao-expirada'))
+    }
     const error = new Error(typeof data?.detail === 'string'
       ? data.detail
-      : `Não foi possível concluir a operação (HTTP ${response.status}).`)
+      : Array.isArray(data?.detail)
+        ? data.detail.map(({ loc, msg }) => `${loc.slice(1).join('.')}: ${msg}`).join(' · ')
+        : `Não foi possível concluir a operação (HTTP ${response.status}).`)
     error.status = response.status
     throw error
   }

@@ -5,13 +5,14 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.core.database import get_mongo_db
-from app.repositories.reserva_repository import QuartoRepository
+from app.repositories.reserva_repository import AvaliacaoRepository, QuartoRepository
 from app.services.reserva_service import validar_periodo
 
 
 class BuscaHotelService:
     def __init__(self, db: Session):
         self.quartos = QuartoRepository(db)
+        self.avaliacoes = AvaliacaoRepository(db)
 
     async def buscar(
         self,
@@ -59,6 +60,8 @@ class BuscaHotelService:
             check_in=check_in,
             check_out=check_out,
             capacidade_minima=adultos + criancas,
+            adultos=adultos,
+            criancas=criancas,
         )
 
         quartos_por_hotel = {}
@@ -71,9 +74,12 @@ class BuscaHotelService:
                 "numero": quarto.numero,
                 "tipo": quarto.tipo,
                 "capacidade": quarto.capacidade,
+                "max_adultos": quarto.max_adultos if quarto.max_adultos is not None else quarto.capacidade,
+                "max_criancas": quarto.max_criancas if quarto.max_criancas is not None else quarto.capacidade,
                 "preco_diaria": float(quarto.preco_diaria),
             })
 
+        medias = self.avaliacoes.medias_por_hotel(hotel_ids)
         resultados = []
 
         for documento in documentos:
@@ -88,6 +94,7 @@ class BuscaHotelService:
                 "nome": documento.get("nome"),
                 "cidade": documento.get("cidade"),
                 "estrelas": documento.get("estrelas"),
+                "media_avaliacoes": medias.get(hotel_id),
                 "endereco": documento.get("endereco"),
                 "descricao": documento.get("descricao"),
                 "latitude": documento.get("latitude"),

@@ -149,6 +149,8 @@ class QuartoService:
         preco_diaria: Decimal,
         adultos_inclusos: int | None = None,
         valor_adulto_extra: Decimal = Decimal("0"),
+        max_adultos: int | None = None,
+        max_criancas: int | None = None,
     ) -> Quarto:
         numero = numero.strip()
         tipo = tipo.strip().lower()
@@ -159,6 +161,8 @@ class QuartoService:
             raise DadosInvalidosError(
                 "Os adultos inclusos na diaria nao podem passar da capacidade."
             )
+        if any(limite is not None and limite > capacidade for limite in (max_adultos, max_criancas)):
+            raise DadosInvalidosError("Os limites por faixa não podem exceder a capacidade total.")
         if not self.hoteis.get_by_id(hotel_id):
             raise RecursoNaoEncontradoError(f"Nao existe hotel com id '{hotel_id}'.")
         if self.repository.get_by_hotel_e_numero(hotel_id, numero):
@@ -171,6 +175,8 @@ class QuartoService:
                 numero=numero,
                 tipo=tipo,
                 capacidade=capacidade,
+                max_adultos=max_adultos,
+                max_criancas=max_criancas,
                 preco_diaria=preco_diaria,
                 adultos_inclusos=adultos_inclusos,
                 valor_adulto_extra=valor_adulto_extra,
@@ -393,6 +399,10 @@ class ReservaService:
                 f"O quarto comporta ate {quarto.capacidade} hospede(s), "
                 "contando adultos, criancas e bebes."
             )
+        if quarto.max_adultos is not None and pedido.adultos > quarto.max_adultos:
+            raise QuartoIndisponivelError(f"O quarto comporta até {quarto.max_adultos} adulto(s).")
+        if quarto.max_criancas is not None and pedido.criancas > quarto.max_criancas:
+            raise QuartoIndisponivelError(f"O quarto comporta até {quarto.max_criancas} criança(s).")
         if pedido.berco and pedido.bebes == 0:
             raise DadosInvalidosError(
                 "O berco so pode ser solicitado para reservas com bebe."

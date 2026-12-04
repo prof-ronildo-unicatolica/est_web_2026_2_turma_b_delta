@@ -177,6 +177,10 @@ def inicio_da_estadia(check_in: date) -> datetime:
     return datetime.combine(check_in, HORA_CHECKIN, tzinfo=FUSO_HOTEL)
 
 
+def prazo_cancelamento_gratuito(check_in: date) -> datetime:
+    return inicio_da_estadia(check_in) - PRAZO_CANCELAMENTO_GRATUITO
+
+
 def fim_da_estadia(check_out: date) -> datetime:
     return datetime.combine(check_out, HORA_CHECKOUT, tzinfo=FUSO_HOTEL)
 
@@ -204,7 +208,7 @@ def calcular_cancelamento(
     valor_pago = Decimal(valor_pago)
     if tipo_tarifa == TipoTarifa.NAO_REEMBOLSAVEL:
         return ResultadoCancelamento(multa=valor_pago, reembolso=ZERO)
-    if momento <= inicio_da_estadia(check_in) - PRAZO_CANCELAMENTO_GRATUITO:
+    if momento <= prazo_cancelamento_gratuito(check_in):
         return ResultadoCancelamento(multa=ZERO, reembolso=valor_pago)
     multa = min(Decimal(valor_uma_diaria), valor_pago)
     return ResultadoCancelamento(multa=multa, reembolso=valor_pago - multa)
