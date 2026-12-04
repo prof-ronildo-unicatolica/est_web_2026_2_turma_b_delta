@@ -137,6 +137,11 @@ class ReservaCreateSchema(BaseModel):
         return self
 
 
+class ReservaOrcamentoSchema(BaseModel):
+    valor_total: Decimal
+    detalhamento_preco: dict
+
+
 class ReservaServicoResponseSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

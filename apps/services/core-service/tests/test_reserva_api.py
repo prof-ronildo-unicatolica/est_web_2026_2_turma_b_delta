@@ -1,11 +1,15 @@
 import asyncio
+import uuid
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.core import rabbitmq, relogio
+from app.core.database import get_mongo_db
+from app.main import app
 from app.repositories.outbox_repository import OutboxRepository
 from app.services import outbox_service
 from app.services.pagamento import GatewayPagamentoSimulado
@@ -498,3 +502,46 @@ def test_status_de_reserva_inexistente_returns_404(client):
         "/api/v1/reservas/00000000-0000-0000-0000-000000000000/status"
     )
     assert resposta.status_code == 404
+
+
+def test_orcamento_usa_preco_da_reserva_sem_gerar_solicitacao(client, cenario):
+    payload = dados_reserva(cenario, adultos=3, tipo_tarifa="nao_reembolsavel")
+    url = "/api/v1/reservas"
+    cotacao = client.post(f"{url}/orcamento", json=payload)
+    assert cotacao.status_code == 200, cotacao.text
+    assert client.get(url).json() == []
+
+    reserva = client.post(url, json=payload)
+    assert reserva.status_code == 202, reserva.text
+    assert cotacao.json()["valor_total"] == reserva.json()["valor_total"]
+    assert cotacao.json()["detalhamento_preco"] == reserva.json()["detalhamento_preco"]
+
+
+def test_auditoria_requer_administrador(client, criar_usuario):
+    _, headers = criar_usuario(email="hospede-auditoria@example.com")
+    resposta = client.get("/api/v1/reservas/auditoria", headers=headers)
+    assert resposta.status_code == 403
+
+
+
+def test_auditoria_admin_filtra_eventos_por_reserva(client):
+    reserva_id = str(uuid.uuid4())
+    eventos = [{"reserva_id": reserva_id, "evento": "RESERVA_CRIADA"}]
+    mongo = MagicMock()
+    cursor = mongo.historico_auditoria.find.return_value
+    cursor.sort.return_value.limit.return_value.to_list = AsyncMock(return_value=eventos)
+    app.dependency_overrides[get_mongo_db] = lambda: mongo
+    try:
+        resposta = client.get(
+            "/api/v1/reservas/auditoria",
+            params={"reserva_id": reserva_id, "limite": 10},
+        )
+    finally:
+        app.dependency_overrides.pop(get_mongo_db, None)
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json() == eventos
+    mongo.historico_auditoria.find.assert_called_once_with(
+        {"reserva_id": reserva_id}, {"_id": 0}
+    )
+    cursor.sort.return_value.limit.assert_called_once_with(10)
