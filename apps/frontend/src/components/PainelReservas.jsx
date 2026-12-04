@@ -60,12 +60,42 @@ function Avaliacao({ reserva }) {
   )
 }
 
+function Historico({ reserva }) {
+  const [historico, setHistorico] = useState(null)
+  const [erro, setErro] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    consultarApi(`/reservas/${reserva.id}/status`, { signal: controller.signal })
+      .then((status) => setHistorico(status.historico))
+      .catch((error) => {
+        if (!controller.signal.aborted) setErro(error.message)
+      })
+    return () => controller.abort()
+  }, [reserva.id, reserva.status])
+
+  if (erro) return <p className="text-danger small" role="alert">{erro}</p>
+  if (!historico) return <p className="small" role="status">Carregando histórico…</p>
+  return (
+    <ol className="small mt-2 mb-2">
+      {historico.map((item, indice) => (
+        <li key={indice}>
+          {new Date(item.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' })}
+          {' · '}{item.status_novo}{item.detalhe && ` · ${item.detalhe}`}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export default function PainelReservas({ admin }) {
   const [reservas, setReservas] = useState(null)
   const [erro, setErro] = useState('')
   const [eventos, setEventos] = useState(null)
   const [erroAuditoria, setErroAuditoria] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [historicoAberto, setHistoricoAberto] = useState(null)
+  const [previa, setPrevia] = useState(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -87,13 +117,27 @@ export default function PainelReservas({ admin }) {
     }
   }
 
+  // Antes de cancelar, mostra a multa e o reembolso calculados pelo servidor.
+  async function prepararCancelamento(reserva) {
+    setOcupado(true)
+    setErro('')
+    try {
+      const dados = await consultarApi(`/reservas/${reserva.id}/cancelamento`)
+      setPrevia({ reservaId: reserva.id, dados })
+    } catch (error) {
+      setErro(error.message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   async function cancelar(reserva) {
-    if (!window.confirm('Confirma o cancelamento desta reserva? A tarifa pode prever multa.')) return
     setOcupado(true)
     setErro('')
     try {
       const atualizada = await consultarApi(`/reservas/${reserva.id}/cancelar`, { method: 'PATCH' })
       setReservas((lista) => lista.map((item) => item.id === atualizada.id ? atualizada : item))
+      setPrevia(null)
     } catch (error) {
       setErro(error.message)
     } finally {
@@ -143,9 +187,41 @@ export default function PainelReservas({ admin }) {
           {reserva.status === 'confirmada' && !reserva.data_limite_cancelamento && (
             <p>Tarifa não reembolsável. O cancelamento retém o valor da reserva.</p>
           )}
-          {cancelaveis.includes(reserva.status) && (
-            <button type="button" className="btn btn-outline-danger btn-sm" disabled={ocupado}
-              onClick={() => cancelar(reserva)}>Cancelar reserva</button>
+          <div className="d-flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline-secondary btn-sm"
+              aria-expanded={historicoAberto === reserva.id}
+              onClick={() => setHistoricoAberto((atual) => atual === reserva.id ? null : reserva.id)}>
+              {historicoAberto === reserva.id ? 'Ocultar histórico' : 'Ver histórico'}
+            </button>
+            {cancelaveis.includes(reserva.status) && previa?.reservaId !== reserva.id && (
+              <button type="button" className="btn btn-outline-danger btn-sm" disabled={ocupado}
+                onClick={() => prepararCancelamento(reserva)}>Cancelar reserva</button>
+            )}
+          </div>
+          {historicoAberto === reserva.id && <Historico reserva={reserva} />}
+          {previa?.reservaId === reserva.id && (
+            <div className="border border-danger-subtle rounded p-3 mt-2">
+              {previa.dados.pode_cancelar ? (
+                <>
+                  <p className="mb-2">
+                    Se cancelar agora: multa {formatarPreco(previa.dados.valor_multa)} ·
+                    reembolso {formatarPreco(previa.dados.valor_reembolso)}.
+                  </p>
+                  <div className="d-flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-danger btn-sm" disabled={ocupado}
+                      onClick={() => cancelar(reserva)}>Confirmar cancelamento</button>
+                    <button type="button" className="btn btn-outline-secondary btn-sm" disabled={ocupado}
+                      onClick={() => setPrevia(null)}>Manter reserva</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="mb-2">{previa.dados.motivo}</p>
+                  <button type="button" className="btn btn-outline-secondary btn-sm"
+                    onClick={() => setPrevia(null)}>Fechar</button>
+                </>
+              )}
+            </div>
           )}
           {!admin && ['confirmada', 'concluida'].includes(reserva.status)
             && Date.now() >= Date.parse(`${reserva.check_out}T12:00:00-03:00`)

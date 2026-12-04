@@ -22,6 +22,7 @@ from app.repositories.reserva_repository import HospedeRepository
 from app.schemas.reserva import (
     AvaliacaoCreateSchema,
     AvaliacaoResponseSchema,
+    CancelamentoPreviaSchema,
     ReservaCreateSchema,
     ReservaOrcamentoSchema,
     ReservaResponseSchema,
@@ -153,6 +154,21 @@ def consultar_status(
     usuario_atual=Depends(get_current_user),
 ):
     return ReservaService(db).buscar_do_usuario(
+        reserva_id, usuario_atual.id, usuario_atual.is_admin
+    )
+
+
+@router.get(
+    "/{reserva_id}/cancelamento",
+    response_model=CancelamentoPreviaSchema,
+    summary="Mostra multa e reembolso de cancelar agora, sem cancelar",
+)
+def previa_do_cancelamento(
+    reserva_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    usuario_atual=Depends(get_current_user),
+):
+    return ReservaService(db).previa_cancelamento(
         reserva_id, usuario_atual.id, usuario_atual.is_admin
     )
 

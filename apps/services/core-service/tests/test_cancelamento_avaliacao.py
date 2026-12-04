@@ -154,6 +154,78 @@ def test_evento_de_cancelamento_leva_multa_e_reembolso(
     }
 
 
+def previa(client, reserva_id, headers=None):
+    return client.get(f"/api/v1/reservas/{reserva_id}/cancelamento", headers=headers)
+
+
+def test_previa_mostra_a_multa_sem_cancelar(
+    client, cenario, processar_fila, monkeypatch
+):
+    reserva = reservar(client, cenario)
+    processar_fila()
+    congelar_relogio(monkeypatch, inicio_da_estadia(CHECK_IN) - timedelta(hours=47))
+
+    resposta = previa(client, reserva["id"])
+
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["pode_cancelar"] is True
+    assert corpo["motivo"] is None
+    assert Decimal(corpo["valor_multa"]) == Decimal("150.00")
+    assert Decimal(corpo["valor_reembolso"]) == Decimal("300.00")
+    assert corpo["cancelamento_gratuito_ate"] is not None
+    # A previa nao muda nada: a reserva continua confirmada e o valor e o mesmo
+    # que o cancelamento de verdade cobra.
+    assert client.get(f"/api/v1/reservas/{reserva['id']}").json()["status"] == "confirmada"
+    assert Decimal(cancelar(client, reserva["id"]).json()["valor_multa"]) == Decimal(
+        "150.00"
+    )
+
+
+def test_previa_gratuita_e_nao_reembolsavel(client, cenario, processar_fila):
+    reembolsavel = reservar(client, cenario)
+    nao_reembolsavel = reservar(
+        client,
+        cenario,
+        tipo_tarifa="nao_reembolsavel",
+        check_in=(CHECK_OUT + timedelta(days=1)).isoformat(),
+        check_out=(CHECK_OUT + timedelta(days=2)).isoformat(),
+    )
+    processar_fila()
+
+    gratuita = previa(client, reembolsavel["id"]).json()
+    retida = previa(client, nao_reembolsavel["id"]).json()
+
+    assert Decimal(gratuita["valor_multa"]) == 0
+    assert Decimal(gratuita["valor_reembolso"]) == Decimal("450.00")
+    assert retida["cancelamento_gratuito_ate"] is None
+    assert Decimal(retida["valor_multa"]) == Decimal(nao_reembolsavel["valor_total"])
+    assert Decimal(retida["valor_reembolso"]) == 0
+
+
+def test_previa_explica_quando_nao_pode_cancelar(
+    client, cenario, processar_fila, monkeypatch
+):
+    reserva = reservar(client, cenario)
+    processar_fila()
+    congelar_relogio(monkeypatch, inicio_da_estadia(CHECK_IN) + timedelta(hours=1))
+
+    corpo = previa(client, reserva["id"]).json()
+
+    assert corpo["pode_cancelar"] is False
+    assert "check-in" in corpo["motivo"]
+    assert Decimal(corpo["valor_multa"]) == Decimal(corpo["valor_reembolso"]) == 0
+
+
+def test_previa_de_reserva_de_outra_pessoa_returns_404(
+    client, cenario, criar_usuario
+):
+    reserva = reservar(client, cenario)
+    _, cabecalho = criar_usuario("curioso@teste.com")
+
+    assert previa(client, reserva["id"], headers=cabecalho).status_code == 404
+
+
 def test_nao_cancela_depois_do_horario_de_check_in(
     client, cenario, processar_fila, monkeypatch
 ):

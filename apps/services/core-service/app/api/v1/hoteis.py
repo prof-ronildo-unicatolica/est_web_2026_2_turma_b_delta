@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin
 from app.core.database import get_db
 from app.schemas.hotel import HotelCreateSchema, HotelResponseSchema
+from app.schemas.reserva import AvaliacoesDoHotelSchema
+from app.services.avaliacao_publica_service import AvaliacaoPublicaService
 from app.services.busca_hotel_service import BuscaHotelService
 from app.services.hotel_service import CidadeNaoEncontradaError, HotelService
 from app.services.reserva_service import PeriodoInvalidoError
@@ -71,3 +73,16 @@ async def buscar_hoteis(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         ) from error
+
+
+@router.get(
+    "/{hotel_id}/avaliacoes",
+    response_model=AvaliacoesDoHotelSchema,
+    summary="Avaliacoes publicas do hotel (as mais recentes primeiro)",
+)
+def listar_avaliacoes_do_hotel(
+    hotel_id: uuid.UUID,
+    limite: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    return AvaliacaoPublicaService(db).do_hotel(hotel_id, limite)

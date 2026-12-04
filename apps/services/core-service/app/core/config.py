@@ -54,5 +54,18 @@ class Settings(BaseSettings):
     PAGAMENTO_ATRASO_SEGUNDOS: float = 0.3
     OUTBOX_INTERVALO_SEGUNDOS: float = 5.0
 
+    # "Esqueci minha senha": o link aponta para o frontend.
+    FRONTEND_URL: str = "http://localhost:5173"
+    REDEFINICAO_SENHA_MINUTOS: int = 30
+
+    # E-mail. Sem SMTP_HOST, a mensagem vai para o log do core-service
+    # (modo de desenvolvimento) em vez de ser enviada.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USUARIO: str = ""
+    SMTP_SENHA: str = ""
+    SMTP_REMETENTE: str = "nao-responda@rede-hoteleira.local"
+    SMTP_TLS: bool = True
+
 
 settings = Settings()

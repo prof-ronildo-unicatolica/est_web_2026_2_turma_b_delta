@@ -62,13 +62,19 @@ class ResultadoCancelamento:
     reembolso: Decimal
 
 
-def multiplicador_do_dia(dia: date, hotel_id, temporadas: Iterable) -> Decimal:
-    """A temporada do proprio hotel vence a da rede; fora de temporada vale 1."""
+def temporada_do_dia(dia: date, hotel_id, temporadas: Iterable):
+    """A temporada do proprio hotel vence a da rede; None fora de temporada."""
     vigentes = [t for t in temporadas if t.data_inicio <= dia <= t.data_fim]
     do_hotel = [t for t in vigentes if t.hotel_id == hotel_id]
     da_rede = [t for t in vigentes if t.hotel_id is None]
     escolhidas = do_hotel or da_rede
-    return Decimal(escolhidas[0].multiplicador) if escolhidas else Decimal("1")
+    return escolhidas[0] if escolhidas else None
+
+
+def multiplicador_do_dia(dia: date, hotel_id, temporadas: Iterable) -> Decimal:
+    """Fora de temporada o multiplicador vale 1."""
+    temporada = temporada_do_dia(dia, hotel_id, temporadas)
+    return Decimal(temporada.multiplicador) if temporada else Decimal("1")
 
 
 def total_do_servico(servico: ServicoCobrado, quantidade_noites: int) -> Decimal:

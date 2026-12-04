@@ -70,6 +70,13 @@ services:
       - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
       - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      # Esqueci minha senha: sem SMTP_HOST o e-mail vai para o log do core-service.
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USUARIO=${SMTP_USUARIO:-}
+      - SMTP_SENHA=${SMTP_SENHA:-}
+      - SMTP_REMETENTE=${SMTP_REMETENTE:-nao-responda@rede-hoteleira.local}
     ports:
       - "8000:8000"
     depends_on:
