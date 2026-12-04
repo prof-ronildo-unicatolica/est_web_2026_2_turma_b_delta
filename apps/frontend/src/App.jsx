@@ -106,48 +106,30 @@ export default function App() {
   })
 }
 
+  
   const hoteisFiltrados = hoteisExibidos.filter((hotel) => {
-  const correspondeDestino =
-    `${hotel.nome} ${hotel.cidade} ${hotel.estado}`
-      .toLowerCase()
-      .includes(destinoBusca.toLowerCase())
+    const correspondeDestino =
+      `${hotel.nome} ${hotel.cidade} ${hotel.estado}`
+        .toLowerCase()
+        .includes(destinoBusca.toLowerCase())
 
-  // Preços e avaliações ainda não são fornecidos pela API.
-  const correspondePreco = true
-  const correspondeAvaliacao = true
+    // Preços e avaliações ainda não são fornecidos pela API.
+    const correspondePreco = true
+    const correspondeAvaliacao = true
 
-  const correspondeHospedes = true
-  const correspondeQuartos = true
-  const correspondeAnimais = true
+    const correspondeHospedes = true
+    const correspondeQuartos = true
+    const correspondeAnimais = true
 
-  useEffect(() => {
-    const token = sessionStorage.getItem(TOKEN_KEY)
-    if (!token) {
-      setCheckingSession(false)
-      return
-    }
-
-    fetch(`${API_BASE}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((response) => {
-        if (response.status === 401) {
-          sessionStorage.removeItem(TOKEN_KEY)
-          return null
-        }
-        if (!response.ok) {
-          throw new Error('Não foi possível verificar a sessão')
-        }
-        return response.json()
-      })
-      .then((profile) => {
-        if (profile) setAccount(profile)
-      })
-      .catch(() => {
-        setAccount(null)
-      })
-      .finally(() => setCheckingSession(false))
-  }, [])
+    return (
+      correspondeDestino &&
+      correspondePreco &&
+      correspondeAvaliacao &&
+      correspondeHospedes &&
+      correspondeQuartos &&
+      correspondeAnimais
+    )
+  })
 
   function abrirAutenticacao(mode) {
     setAuthError('')
@@ -167,6 +149,7 @@ export default function App() {
     setAuthError('')
     setAuthMessage('')
     const isRegister = authMode === 'register'
+
     try {
       const response = await fetch(
         `${API_BASE}/auth/${isRegister ? 'register' : 'login'}`,
@@ -188,6 +171,7 @@ export default function App() {
           )
           return false
         }
+
         const result = await response.json()
         setAuthMessage(result.message)
         setAuthMode('login')
@@ -198,14 +182,17 @@ export default function App() {
         setAuthError('E-mail ou senha inválidos.')
         return false
       }
+
       const result = await response.json()
       const profileResponse = await fetch(`${API_BASE}/auth/me`, {
         headers: { Authorization: `Bearer ${result.access_token}` },
       })
+
       if (!profileResponse.ok) {
         setAuthError('Não foi possível iniciar a sessão. Tente novamente.')
         return false
       }
+
       const profile = await profileResponse.json()
       sessionStorage.setItem(TOKEN_KEY, result.access_token)
       setAccount(profile)
@@ -217,15 +204,6 @@ export default function App() {
     }
   }
 
-  return (
-    correspondeDestino &&
-    correspondePreco &&
-    correspondeAvaliacao &&
-    correspondeHospedes &&
-    correspondeQuartos &&
-    correspondeAnimais
-  )
-})
 
   return (
     <div className="hotel-app">
