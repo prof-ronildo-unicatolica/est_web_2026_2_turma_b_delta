@@ -55,3 +55,19 @@ class ServicoAdicionalResponseSchema(BaseModel):
     preco: Decimal
     cobranca: str
     ativo: bool
+
+
+class DiaCalendarioSchema(BaseModel):
+    data: date
+    disponivel: bool
+    motivo: Literal["ocupado", "passado", "fora_do_periodo"] | None = None
+    preco: Decimal | None = Field(
+        default=None, description="Diaria do dia com a temporada aplicada."
+    )
+    temporada: str | None = None
+
+
+class CalendarioQuartoSchema(BaseModel):
+    quarto_id: uuid.UUID
+    adultos_inclusos: int
+    dias: list[DiaCalendarioSchema]

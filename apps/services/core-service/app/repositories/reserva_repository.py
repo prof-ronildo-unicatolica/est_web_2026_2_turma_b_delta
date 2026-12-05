@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.reserva import Avaliacao, Hospede, Quarto, Reserva, StatusReserva
@@ -67,18 +67,22 @@ class QuartoRepository:
         preco_diaria,
         adultos_inclusos: int,
         valor_adulto_extra: Decimal,
+        max_adultos: int | None = None,
+        max_criancas: int | None = None,
     ) -> Quarto:
         quarto = Quarto(
             hotel_id=hotel_id,
             numero=numero,
             tipo=tipo,
             capacidade=capacidade,
+            max_adultos=max_adultos,
+            max_criancas=max_criancas,
             preco_diaria=preco_diaria,
             adultos_inclusos=adultos_inclusos,
             valor_adulto_extra=valor_adulto_extra,
         )
         self.db.add(quarto)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(quarto)
         return quarto
 
@@ -122,7 +126,36 @@ class QuartoRepository:
             .all()
         )
 
+    def listar_disponiveis_por_hoteis(
+        self,
+        hotel_ids: list[uuid.UUID],
+        check_in: date,
+        check_out: date,
+        capacidade_minima: int,
+        adultos: int = 0,
+        criancas: int = 0,
+    ) -> list[Quarto]:
+        if not hotel_ids:
+            return []
 
+        ocupados = select(Reserva.quarto_id).where(
+            Reserva.status.in_(StatusReserva.OCUPAM_QUARTO),
+            Reserva.check_in < check_out,
+            Reserva.check_out > check_in,
+        )
+
+        return (
+            self._base_query()
+            .filter(
+                Quarto.hotel_id.in_(hotel_ids),
+                Quarto.capacidade >= capacidade_minima,
+                func.coalesce(Quarto.max_adultos, Quarto.capacidade) >= adultos,
+                func.coalesce(Quarto.max_criancas, Quarto.capacidade) >= criancas,
+                ~Quarto.id.in_(ocupados),
+            )
+            .order_by(Quarto.hotel_id, Quarto.numero)
+            .all()
+        )
 class ReservaRepository:
     def __init__(self, db: Session):
         self.db = db
@@ -191,6 +224,18 @@ class ReservaRepository:
             consulta = consulta.filter(Reserva.id != ignorar_reserva_id)
         return self.db.query(consulta.exists()).scalar()
 
+    def periodos_ocupados(
+        self, quarto_id: uuid.UUID, inicio: date, fim: date
+    ) -> list[tuple[date, date]]:
+        """(check_in, check_out) das estadias que seguram o quarto em [inicio, fim)."""
+        consulta = self.db.query(Reserva.check_in, Reserva.check_out).filter(
+            Reserva.quarto_id == quarto_id,
+            Reserva.status.in_(StatusReserva.OCUPAM_QUARTO),
+            Reserva.check_in < fim,
+            Reserva.check_out > inicio,
+        )
+        return [(check_in, check_out) for check_in, check_out in consulta]
+
     def existe_solicitacao_ativa(
         self,
         hospede_id: uuid.UUID,
@@ -211,6 +256,42 @@ class ReservaRepository:
 class AvaliacaoRepository:
     def __init__(self, db: Session):
         self.db = db
+
+    def medias_por_hotel(self, hotel_ids: list[uuid.UUID]) -> dict[str, float]:
+        consulta = (
+            select(Quarto.hotel_id, func.avg(Avaliacao.nota))
+            .select_from(Avaliacao)
+            .join(Reserva, Reserva.id == Avaliacao.reserva_id)
+            .join(Quarto, Quarto.id == Reserva.quarto_id)
+            .where(Quarto.hotel_id.in_(hotel_ids))
+            .group_by(Quarto.hotel_id)
+        )
+        return {str(hotel_id): float(media) for hotel_id, media in self.db.execute(consulta)}
+
+    def resumo_do_hotel(self, hotel_id: uuid.UUID) -> tuple[float | None, int]:
+        media, total = self.db.execute(
+            select(func.avg(Avaliacao.nota), func.count(Avaliacao.id))
+            .select_from(Avaliacao)
+            .join(Reserva, Reserva.id == Avaliacao.reserva_id)
+            .join(Quarto, Quarto.id == Reserva.quarto_id)
+            .where(Quarto.hotel_id == hotel_id)
+        ).one()
+        return (float(media) if media is not None else None), total
+
+    def listar_do_hotel(
+        self, hotel_id: uuid.UUID, limite: int
+    ) -> list[tuple[Avaliacao, str]]:
+        """Avaliacoes mais recentes do hotel, com o nome de quem avaliou."""
+        consulta = (
+            select(Avaliacao, Hospede.nome)
+            .join(Reserva, Reserva.id == Avaliacao.reserva_id)
+            .join(Quarto, Quarto.id == Reserva.quarto_id)
+            .join(Hospede, Hospede.id == Avaliacao.hospede_id)
+            .where(Quarto.hotel_id == hotel_id)
+            .order_by(Avaliacao.criada_em.desc())
+            .limit(limite)
+        )
+        return [(avaliacao, nome) for avaliacao, nome in self.db.execute(consulta)]
 
     def get_by_reserva(self, reserva_id: uuid.UUID) -> Avaliacao | None:
         return (

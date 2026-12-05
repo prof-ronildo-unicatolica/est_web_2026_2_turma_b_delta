@@ -116,6 +116,8 @@ class Quarto(Base):
     __table_args__ = (
         UniqueConstraint("hotel_id", "numero", name="uq_quartos_hotel_numero"),
         CheckConstraint("capacidade > 0", name="ck_quartos_capacidade_positiva"),
+        CheckConstraint("max_adultos BETWEEN 1 AND capacidade", name="ck_quartos_max_adultos"),
+        CheckConstraint("max_criancas BETWEEN 0 AND capacidade", name="ck_quartos_max_criancas"),
         CheckConstraint("preco_diaria > 0", name="ck_quartos_preco_positivo"),
         CheckConstraint(
             "adultos_inclusos BETWEEN 1 AND capacidade",
@@ -133,6 +135,8 @@ class Quarto(Base):
     numero: Mapped[str] = mapped_column(String(10), nullable=False)
     tipo: Mapped[str] = mapped_column(String(20), nullable=False)
     capacidade: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_adultos: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_criancas: Mapped[int | None] = mapped_column(Integer, nullable=True)
     preco_diaria: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     # Adultos cobertos pela diaria; cada adulto alem deles paga valor_adulto_extra
     # por noite, e cada crianca de 6 a 12 anos paga metade desse valor.

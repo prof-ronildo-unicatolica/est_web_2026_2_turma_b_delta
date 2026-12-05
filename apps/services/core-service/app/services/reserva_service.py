@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core import relogio
 from app.core.rabbitmq import FILA_SOLICITACOES_RESERVA
+from app.models.outbox import OutboxEvento
 from app.models.reserva import (
     Avaliacao,
     EventoAuditoria,
@@ -43,6 +44,7 @@ from app.services.precificacao import (
     fim_da_estadia,
     inicio_da_estadia,
     multiplicador_do_dia,
+    prazo_cancelamento_gratuito,
     total_do_servico,
     valor_primeira_noite,
 )
@@ -135,6 +137,7 @@ class HospedeService:
 
 class QuartoService:
     def __init__(self, db: Session):
+        self.db = db
         self.repository = QuartoRepository(db)
         self.hoteis = HotelRepository(db)
 
@@ -147,6 +150,8 @@ class QuartoService:
         preco_diaria: Decimal,
         adultos_inclusos: int | None = None,
         valor_adulto_extra: Decimal = Decimal("0"),
+        max_adultos: int | None = None,
+        max_criancas: int | None = None,
     ) -> Quarto:
         numero = numero.strip()
         tipo = tipo.strip().lower()
@@ -157,21 +162,42 @@ class QuartoService:
             raise DadosInvalidosError(
                 "Os adultos inclusos na diaria nao podem passar da capacidade."
             )
+        if any(limite is not None and limite > capacidade for limite in (max_adultos, max_criancas)):
+            raise DadosInvalidosError("Os limites por faixa não podem exceder a capacidade total.")
         if not self.hoteis.get_by_id(hotel_id):
             raise RecursoNaoEncontradoError(f"Nao existe hotel com id '{hotel_id}'.")
         if self.repository.get_by_hotel_e_numero(hotel_id, numero):
             raise ConflitoDeDadosError(
                 f"O quarto '{numero}' ja esta cadastrado nesse hotel."
             )
-        return self.repository.create(
-            hotel_id=hotel_id,
-            numero=numero,
-            tipo=tipo,
-            capacidade=capacidade,
-            preco_diaria=preco_diaria,
-            adultos_inclusos=adultos_inclusos,
-            valor_adulto_extra=valor_adulto_extra,
-        )
+        try:
+            quarto = self.repository.create(
+                hotel_id=hotel_id,
+                numero=numero,
+                tipo=tipo,
+                capacidade=capacidade,
+                max_adultos=max_adultos,
+                max_criancas=max_criancas,
+                preco_diaria=preco_diaria,
+                adultos_inclusos=adultos_inclusos,
+                valor_adulto_extra=valor_adulto_extra,
+            )
+
+            evento = OutboxEvento(
+                tipo_evento="catalogo.hotel.atualizar",
+                agregado_id=hotel_id,
+                dados={"hotel_id": str(hotel_id)},
+            )
+
+            self.db.add(evento)
+            self.db.commit()
+            self.db.refresh(quarto)
+
+            return quarto
+
+        except Exception:
+            self.db.rollback()
+            raise
 
     def listar(self, hotel_id: uuid.UUID | None = None) -> list[Quarto]:
         if hotel_id is not None and not self.hoteis.get_by_id(hotel_id):
@@ -215,7 +241,8 @@ def validar_periodo(check_in: date, check_out: date) -> int:
 
 @dataclass(frozen=True)
 class PedidoReserva:
-    hospede_id: uuid.UUID
+    # None: a reserva e para o perfil de hospede do proprio usuario.
+    hospede_id: uuid.UUID | None
     quarto_id: uuid.UUID
     check_in: date
     check_out: date
@@ -252,9 +279,7 @@ class ReservaService:
         A mensagem para a fila solicitacoes-reserva e gravada no outbox na
         mesma transacao; quem publica e o despachante, depois da resposta.
         """
-        hospede = self.hospedes.get_by_id(pedido.hospede_id)
-        if hospede is None or (not is_admin and hospede.usuario_id != usuario_id):
-            raise RecursoNaoEncontradoError("Perfil de hospede nao encontrado.")
+        hospede = self._hospede_do_pedido(usuario_id, pedido.hospede_id, is_admin)
 
         # Repeticao da mesma requisicao (clique duplo, timeout): devolve a original.
         existente = self._repetida(hospede.id, chave_idempotencia)
@@ -271,6 +296,27 @@ class ReservaService:
             raise
         return self.buscar(reserva.id)
 
+    def _hospede_do_pedido(
+        self, usuario_id: uuid.UUID, hospede_id: uuid.UUID | None, is_admin: bool
+    ) -> Hospede:
+        if hospede_id is None:
+            # O administrador reserva em nome de alguem: precisa dizer de quem.
+            if is_admin:
+                raise DadosInvalidosError(
+                    "Informe o perfil de hospede para realizar a reserva."
+                )
+            hospede = self.hospedes.get_by_usuario_id(usuario_id)
+            if hospede is None:
+                raise RecursoNaoEncontradoError(
+                    "Perfil de hospede nao encontrado. "
+                    "Cadastre seu perfil antes de reservar."
+                )
+            return hospede
+        hospede = self.hospedes.get_by_id(hospede_id)
+        if hospede is None or (not is_admin and hospede.usuario_id != usuario_id):
+            raise RecursoNaoEncontradoError("Perfil de hospede nao encontrado.")
+        return hospede
+
     def _repetida(
         self, hospede_id: uuid.UUID, chave_idempotencia: str | None
     ) -> Reserva | None:
@@ -281,17 +327,7 @@ class ReservaService:
     def _registrar_solicitacao(
         self, hospede: Hospede, pedido: PedidoReserva, chave_idempotencia: str | None
     ) -> Reserva:
-        diarias = validar_periodo(pedido.check_in, pedido.check_out)
-        quarto = self.quartos.get_by_id(pedido.quarto_id)
-        if quarto is None:
-            raise RecursoNaoEncontradoError(
-                f"Nao existe quarto com id '{pedido.quarto_id}'."
-            )
-        self._validar_ocupacao(quarto, pedido)
-        if self.repository.existe_conflito(quarto.id, pedido.check_in, pedido.check_out):
-            raise QuartoIndisponivelError(
-                "O quarto ja possui uma reserva ativa nesse periodo."
-            )
+        quarto, diarias = self._validar_quarto_e_periodo(pedido)
         if self.repository.existe_solicitacao_ativa(
             hospede.id, quarto.id, pedido.check_in, pedido.check_out
         ):
@@ -339,6 +375,24 @@ class ReservaService:
         self.db.commit()
         return reserva
 
+    def cotar(self, pedido: PedidoReserva) -> Orcamento:
+        quarto, diarias = self._validar_quarto_e_periodo(pedido)
+        return self._orcar(quarto, pedido, diarias, self._servicos_cobrados(pedido.servicos))
+
+    def _validar_quarto_e_periodo(self, pedido: PedidoReserva) -> tuple[Quarto, int]:
+        diarias = validar_periodo(pedido.check_in, pedido.check_out)
+        quarto = self.quartos.get_by_id(pedido.quarto_id)
+        if quarto is None:
+            raise RecursoNaoEncontradoError(
+                f"Nao existe quarto com id '{pedido.quarto_id}'."
+            )
+        self._validar_ocupacao(quarto, pedido)
+        if self.repository.existe_conflito(quarto.id, pedido.check_in, pedido.check_out):
+            raise QuartoIndisponivelError(
+                "O quarto ja possui uma reserva ativa nesse periodo."
+            )
+        return quarto, diarias
+
     def _validar_ocupacao(self, quarto: Quarto, pedido: PedidoReserva) -> None:
         pessoas = pedido.adultos + pedido.criancas + pedido.bebes
         if pessoas > quarto.capacidade:
@@ -346,6 +400,10 @@ class ReservaService:
                 f"O quarto comporta ate {quarto.capacidade} hospede(s), "
                 "contando adultos, criancas e bebes."
             )
+        if quarto.max_adultos is not None and pedido.adultos > quarto.max_adultos:
+            raise QuartoIndisponivelError(f"O quarto comporta até {quarto.max_adultos} adulto(s).")
+        if quarto.max_criancas is not None and pedido.criancas > quarto.max_criancas:
+            raise QuartoIndisponivelError(f"O quarto comporta até {quarto.max_criancas} criança(s).")
         if pedido.berco and pedido.bebes == 0:
             raise DadosInvalidosError(
                 "O berco so pode ser solicitado para reservas com bebe."
@@ -453,37 +511,8 @@ class ReservaService:
             raise RecursoNaoEncontradoError(
                 f"Nao existe reserva com id '{reserva_id}'."
             )
-        if reserva.status == StatusReserva.PROCESSANDO:
-            raise TransicaoDeStatusInvalidaError(
-                "O pagamento da reserva esta em processamento; tente novamente "
-                "em instantes."
-            )
-
         momento = relogio.agora()
-        if reserva.status in StatusReserva.AGUARDANDO:
-            # Ainda nao houve cobranca: nada a reter nem a devolver.
-            multa = reembolso = ZERO
-        elif reserva.status == StatusReserva.CONFIRMADA:
-            if momento >= inicio_da_estadia(reserva.check_in):
-                raise TransicaoDeStatusInvalidaError(
-                    "Nao e possivel cancelar depois do horario de check-in."
-                )
-            resultado = calcular_cancelamento(
-                tipo_tarifa=reserva.tipo_tarifa,
-                valor_pago=reserva.valor_total,
-                valor_uma_diaria=valor_primeira_noite(
-                    reserva.detalhamento_preco,
-                    reserva.valor_total,
-                    (reserva.check_out - reserva.check_in).days,
-                ),
-                check_in=reserva.check_in,
-                momento=momento,
-            )
-            multa, reembolso = resultado.multa, resultado.reembolso
-        else:
-            raise TransicaoDeStatusInvalidaError(
-                f"Nao e possivel cancelar uma reserva com status {reserva.status}."
-            )
+        multa, reembolso = self._valores_do_cancelamento(reserva, momento)
 
         reserva.valor_multa = multa
         reserva.valor_reembolso = reembolso
@@ -502,6 +531,70 @@ class ReservaService:
         )
         self.db.commit()
         return self.buscar(reserva_id)
+
+    def _valores_do_cancelamento(
+        self, reserva: Reserva, momento
+    ) -> tuple[Decimal, Decimal]:
+        """(multa, reembolso) de cancelar agora; erro se o status nao permite."""
+        if reserva.status == StatusReserva.PROCESSANDO:
+            raise TransicaoDeStatusInvalidaError(
+                "O pagamento da reserva esta em processamento; tente novamente "
+                "em instantes."
+            )
+        if reserva.status in StatusReserva.AGUARDANDO:
+            # Ainda nao houve cobranca: nada a reter nem a devolver.
+            return ZERO, ZERO
+        if reserva.status != StatusReserva.CONFIRMADA:
+            raise TransicaoDeStatusInvalidaError(
+                f"Nao e possivel cancelar uma reserva com status {reserva.status}."
+            )
+        if momento >= inicio_da_estadia(reserva.check_in):
+            raise TransicaoDeStatusInvalidaError(
+                "Nao e possivel cancelar depois do horario de check-in."
+            )
+        resultado = calcular_cancelamento(
+            tipo_tarifa=reserva.tipo_tarifa,
+            valor_pago=reserva.valor_total,
+            valor_uma_diaria=valor_primeira_noite(
+                reserva.detalhamento_preco,
+                reserva.valor_total,
+                (reserva.check_out - reserva.check_in).days,
+            ),
+            check_in=reserva.check_in,
+            momento=momento,
+        )
+        return resultado.multa, resultado.reembolso
+
+    def previa_cancelamento(
+        self, reserva_id: uuid.UUID, usuario_id: uuid.UUID, is_admin: bool = False
+    ) -> dict:
+        """Mostra multa e reembolso de cancelar agora, sem cancelar."""
+        reserva = self.buscar_do_usuario(reserva_id, usuario_id, is_admin)
+        previa = {
+            "reserva_id": reserva.id,
+            "tipo_tarifa": reserva.tipo_tarifa,
+            "cancelamento_gratuito_ate": (
+                prazo_cancelamento_gratuito(reserva.check_in)
+                if reserva.tipo_tarifa == TipoTarifa.REEMBOLSAVEL
+                else None
+            ),
+        }
+        try:
+            multa, reembolso = self._valores_do_cancelamento(reserva, relogio.agora())
+        except TransicaoDeStatusInvalidaError as erro:
+            return {
+                **previa,
+                "pode_cancelar": False,
+                "motivo": str(erro),
+                "valor_multa": ZERO,
+                "valor_reembolso": ZERO,
+            }
+        return {
+            **previa,
+            "pode_cancelar": True,
+            "valor_multa": multa,
+            "valor_reembolso": reembolso,
+        }
 
     def avaliar(
         self,

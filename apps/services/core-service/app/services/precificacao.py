@@ -62,13 +62,19 @@ class ResultadoCancelamento:
     reembolso: Decimal
 
 
-def multiplicador_do_dia(dia: date, hotel_id, temporadas: Iterable) -> Decimal:
-    """A temporada do proprio hotel vence a da rede; fora de temporada vale 1."""
+def temporada_do_dia(dia: date, hotel_id, temporadas: Iterable):
+    """A temporada do proprio hotel vence a da rede; None fora de temporada."""
     vigentes = [t for t in temporadas if t.data_inicio <= dia <= t.data_fim]
     do_hotel = [t for t in vigentes if t.hotel_id == hotel_id]
     da_rede = [t for t in vigentes if t.hotel_id is None]
     escolhidas = do_hotel or da_rede
-    return Decimal(escolhidas[0].multiplicador) if escolhidas else Decimal("1")
+    return escolhidas[0] if escolhidas else None
+
+
+def multiplicador_do_dia(dia: date, hotel_id, temporadas: Iterable) -> Decimal:
+    """Fora de temporada o multiplicador vale 1."""
+    temporada = temporada_do_dia(dia, hotel_id, temporadas)
+    return Decimal(temporada.multiplicador) if temporada else Decimal("1")
 
 
 def total_do_servico(servico: ServicoCobrado, quantidade_noites: int) -> Decimal:
@@ -177,6 +183,10 @@ def inicio_da_estadia(check_in: date) -> datetime:
     return datetime.combine(check_in, HORA_CHECKIN, tzinfo=FUSO_HOTEL)
 
 
+def prazo_cancelamento_gratuito(check_in: date) -> datetime:
+    return inicio_da_estadia(check_in) - PRAZO_CANCELAMENTO_GRATUITO
+
+
 def fim_da_estadia(check_out: date) -> datetime:
     return datetime.combine(check_out, HORA_CHECKOUT, tzinfo=FUSO_HOTEL)
 
@@ -204,7 +214,7 @@ def calcular_cancelamento(
     valor_pago = Decimal(valor_pago)
     if tipo_tarifa == TipoTarifa.NAO_REEMBOLSAVEL:
         return ResultadoCancelamento(multa=valor_pago, reembolso=ZERO)
-    if momento <= inicio_da_estadia(check_in) - PRAZO_CANCELAMENTO_GRATUITO:
+    if momento <= prazo_cancelamento_gratuito(check_in):
         return ResultadoCancelamento(multa=ZERO, reembolso=valor_pago)
     multa = min(Decimal(valor_uma_diaria), valor_pago)
     return ResultadoCancelamento(multa=multa, reembolso=valor_pago - multa)

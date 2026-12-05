@@ -104,13 +104,11 @@ class ServicoAdicionalRepository:
             self.db.query(ServicoAdicional).filter(ServicoAdicional.id.in_(ids)).all()
         )
 
-    def listar_ativos(self) -> list[ServicoAdicional]:
-        return (
-            self.db.query(ServicoAdicional)
-            .filter(ServicoAdicional.ativo.is_(True))
-            .order_by(ServicoAdicional.nome)
-            .all()
-        )
+    def listar(self, apenas_ativos: bool = True) -> list[ServicoAdicional]:
+        consulta = self.db.query(ServicoAdicional)
+        if apenas_ativos:
+            consulta = consulta.filter(ServicoAdicional.ativo.is_(True))
+        return consulta.order_by(ServicoAdicional.nome).all()
 
     def desativar(self, servico: ServicoAdicional) -> None:
         servico.ativo = False

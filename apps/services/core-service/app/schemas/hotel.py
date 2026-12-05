@@ -79,6 +79,7 @@ class HotelResponseSchema(BaseModel):
     longitude: Decimal | None = None
     descricao: str | None = None
     comodidades: list[ComodidadeResponseSchema] = Field(default_factory=list)
+    ativo: bool = True
 
 
 class CidadeComHoteisSchema(CidadeResponseSchema):

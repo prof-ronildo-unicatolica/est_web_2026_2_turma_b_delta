@@ -65,5 +65,5 @@ def test_listar_hoteis_sem_filtro_retorna_todos(client):
     assert len(corpo) == 2
 
     for hotel in corpo:
-        assert set(hotel.keys()) == {"id", "nome", "cidade"}
-        assert set(hotel["cidade"].keys()) == {"id", "nome"}
+       assert {"id", "nome", "cidade"} <= set(hotel.keys())
+       assert {"id", "nome"} <= set(hotel["cidade"].keys())

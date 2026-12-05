@@ -41,7 +41,7 @@ Resposta: `id`, `nome`, `uf`.
 | GET | `/hoteis?cidade_id=` | Público | Filtro opcional por cidade |
 | GET | `/hoteis/{id}` | Público | Detalhes do hotel |
 | POST | `/hoteis` | Admin | `404` se a cidade não existir |
-| PATCH | `/hoteis/{id}` | Admin | |
+| PATCH | `/hoteis/{id}` | Admin | `{"ativo": false}` tira o hotel da busca sem apagar |
 | DELETE | `/hoteis/{id}` | Admin | `409` se algum quarto já tiver reserva |
 | PUT | `/hoteis/{id}/comodidades` | Admin | Corpo `{"comodidade_ids": [...]}`; substitui a lista |
 | GET | `/comodidades` | Público | Ordem alfabética |
@@ -60,12 +60,18 @@ Resposta de hotel:
   "latitude": "-4.997300",
   "longitude": "-38.986100",
   "descricao": "Hotel de serra com piscina e trilhas.",
-  "comodidades": [{"id": "uuid", "nome": "Piscina"}]
+  "comodidades": [{"id": "uuid", "nome": "Piscina"}],
+  "ativo": true
 }
 ```
 
 `estrelas` vai de 1 a 5, `latitude` de -90 a 90 e `longitude` de -180 a 180.
 Todos esses campos podem vir `null` em hotéis antigos.
+
+A busca (`GET /hoteis/busca`, Frente 3) lê uma cópia do catálogo no MongoDB.
+Toda mudança em cidade, hotel, comodidade ou quarto grava um evento
+`catalogo.hotel.atualizar` no outbox, e o `catalogo-worker` atualiza essa cópia
+em poucos segundos.
 
 ## Quartos
 
@@ -81,6 +87,7 @@ Todos esses campos podem vir `null` em hotéis antigos.
 Campos:
 - `numero` (1–10) e `tipo` (3–20).
 - `capacidade`: total de pessoas, de 1 a 10.
+- `max_adultos` e `max_criancas`: limites opcionais por faixa, sem exceder a capacidade total. Um limite nulo usa a capacidade total.
 - `preco_diaria`: maior que 0.
 - `adultos_inclusos`: adultos cobertos pela diária, de 1 até a capacidade.
   Se não for informado, vale a capacidade.
@@ -106,6 +113,7 @@ rede.
 | Método | Rota | Acesso | Observação |
 |---|---|---|---|
 | GET | `/servicos-adicionais` | Público | Só os ativos |
+| GET | `/servicos-adicionais/admin` | Admin | Inclui serviços inativos para reativação |
 | POST | `/servicos-adicionais` | Admin | `409` se o nome já existir |
 | PATCH | `/servicos-adicionais/{id}` | Admin | `{"ativo": true}` reativa |
 | DELETE | `/servicos-adicionais/{id}` | Admin | Desativa (não apaga) |
@@ -121,4 +129,5 @@ docker compose exec core-service poetry run python -m app.core.seed_catalogo
 ```
 
 O seed cria 3 cidades, 8 comodidades, 5 hotéis, 14 quartos, 4 temporadas e
-4 serviços. Pode ser repetido sem duplicar registros.
+4 serviços, e avisa a busca dos hotéis novos. Pode ser repetido sem duplicar
+registros.

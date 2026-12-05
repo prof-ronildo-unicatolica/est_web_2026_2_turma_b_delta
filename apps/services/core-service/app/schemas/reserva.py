@@ -10,11 +10,14 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    computed_field,
     field_validator,
     model_validator,
 )
 
+from app.models.reserva import TipoTarifa
 from app.schemas.hotel import HotelResponseSchema
+from app.services.precificacao import prazo_cancelamento_gratuito
 
 
 class HospedeCreateSchema(BaseModel):
@@ -47,6 +50,8 @@ class QuartoCreateSchema(BaseModel):
     numero: str = Field(min_length=1, max_length=10)
     tipo: str = Field(min_length=3, max_length=20)
     capacidade: int = Field(gt=0, le=10)
+    max_adultos: int | None = Field(default=None, ge=1, le=10)
+    max_criancas: int | None = Field(default=None, ge=0, le=10)
     preco_diaria: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     adultos_inclusos: int | None = Field(
         default=None,
@@ -79,6 +84,8 @@ class QuartoResponseSchema(BaseModel):
     numero: str
     tipo: str
     capacidade: int
+    max_adultos: int | None = None
+    max_criancas: int | None = None
     preco_diaria: Decimal
     adultos_inclusos: int
     valor_adulto_extra: Decimal
@@ -95,7 +102,8 @@ class ReservaCreateSchema(BaseModel):
     # sao rejeitados em vez de ignorados.
     model_config = ConfigDict(extra="forbid")
 
-    hospede_id: uuid.UUID
+    # Sem hospede_id, a reserva e feita para o perfil do proprio usuario logado.
+    hospede_id: uuid.UUID | None = None
     quarto_id: uuid.UUID
     check_in: date
     check_out: date
@@ -134,6 +142,11 @@ class ReservaCreateSchema(BaseModel):
                 "Cada servico adicional deve aparecer uma vez; use a quantidade."
             )
         return self
+
+
+class ReservaOrcamentoSchema(BaseModel):
+    valor_total: Decimal
+    detalhamento_preco: dict
 
 
 class ReservaServicoResponseSchema(BaseModel):
@@ -175,6 +188,13 @@ class ReservaResponseSchema(BaseModel):
     quarto: QuartoResponseSchema
 
 
+    @computed_field
+    @property
+    def data_limite_cancelamento(self) -> datetime | None:
+        if self.tipo_tarifa == TipoTarifa.REEMBOLSAVEL:
+            return prazo_cancelamento_gratuito(self.check_in)
+        return None
+
 class HistoricoReservaSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -209,3 +229,33 @@ class AvaliacaoResponseSchema(BaseModel):
     nota: int
     comentario: str | None = None
     criada_em: datetime
+
+
+class AvaliacaoPublicaSchema(BaseModel):
+    """Avaliacao exibida na pagina do hotel: so o primeiro nome e a inicial."""
+
+    autor: str
+    nota: int
+    comentario: str | None = None
+    criada_em: datetime
+
+
+class AvaliacoesDoHotelSchema(BaseModel):
+    hotel_id: uuid.UUID
+    media: float | None = Field(description="Media das notas; nula sem avaliacoes.")
+    total: int
+    avaliacoes: list[AvaliacaoPublicaSchema]
+
+
+class CancelamentoPreviaSchema(BaseModel):
+    """O que aconteceria se a reserva fosse cancelada agora."""
+
+    reserva_id: uuid.UUID
+    pode_cancelar: bool
+    motivo: str | None = Field(
+        default=None, description="Por que nao pode cancelar, quando for o caso."
+    )
+    tipo_tarifa: str
+    valor_multa: Decimal
+    valor_reembolso: Decimal
+    cancelamento_gratuito_ate: datetime | None = None

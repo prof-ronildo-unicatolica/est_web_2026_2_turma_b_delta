@@ -70,6 +70,13 @@ services:
       - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
       - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      # Esqueci minha senha: sem SMTP_HOST o e-mail vai para o log do core-service.
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USUARIO=${SMTP_USUARIO:-}
+      - SMTP_SENHA=${SMTP_SENHA:-}
+      - SMTP_REMETENTE=${SMTP_REMETENTE:-nao-responda@rede-hoteleira.local}
     ports:
       - "8000:8000"
     depends_on:
@@ -134,6 +141,57 @@ services:
       rabbitmq:
         condition: service_healthy
     command: poetry run python -m app.workers.reserva_worker
+
+  # Publica na fila catalogo.hoteis os eventos gravados em outbox_eventos
+  # quando o catalogo muda.
+  outbox-publisher:
+    build:
+      context: ./apps/services/core-service
+      dockerfile: Dockerfile
+    container_name: hotel-outbox-publisher
+    restart: unless-stopped
+    environment:
+      - POSTGRES_SERVER=${POSTGRES_SERVER:?Defina POSTGRES_SERVER no arquivo .env}
+      - POSTGRES_USER=${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      - POSTGRES_DB=${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      - POSTGRES_PORT=${POSTGRES_PORT:?Defina POSTGRES_PORT no arquivo .env}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
+      - MONGODB_URL=${MONGODB_URL:?Defina MONGODB_URL no arquivo .env}
+      - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: poetry run python -u -m app.workers.outbox_publisher
+
+  # Mantem a colecao catalogo_hoteis do MongoDB, usada pela busca, igual ao
+  # catalogo do PostgreSQL.
+  catalogo-worker:
+    build:
+      context: ./apps/services/core-service
+      dockerfile: Dockerfile
+    container_name: hotel-catalogo-worker
+    restart: unless-stopped
+    environment:
+      - POSTGRES_SERVER=${POSTGRES_SERVER:?Defina POSTGRES_SERVER no arquivo .env}
+      - POSTGRES_USER=${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      - POSTGRES_DB=${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      - POSTGRES_PORT=${POSTGRES_PORT:?Defina POSTGRES_PORT no arquivo .env}
+      - MONGODB_URL=${MONGODB_URL:?Defina MONGODB_URL no arquivo .env}
+      - MONGODB_DB=${MONGODB_DB:?Defina MONGODB_DB no arquivo .env}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
+      - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: poetry run python -u -m app.workers.catalogo_worker
 
   # ─── Frontend (React + Vite) ─────────────────────────────────────────────────
   frontend:

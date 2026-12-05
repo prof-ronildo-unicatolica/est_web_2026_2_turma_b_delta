@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.models.hotel import Cidade, Comodidade, Hotel
 from app.models.reserva import CobrancaServico, Quarto, ServicoAdicional, Temporada
+from app.services.catalogo_service import avisar_busca
 
 COMODIDADES = [
     "Wi-Fi",
@@ -169,6 +170,7 @@ def _hotel(db: Session, dados: dict, novos: dict) -> Hotel:
         .filter(Hotel.nome == dados["nome"], Hotel.cidade_id == cidade.id)
         .first()
     )
+    mudou = hotel is None
     if hotel is None:
         hotel = Hotel(
             nome=dados["nome"],
@@ -203,6 +205,11 @@ def _hotel(db: Session, dados: dict, novos: dict) -> Hotel:
                 )
             )
             novos["quartos"] += 1
+            mudou = True
+    if mudou:
+        # Sem esse aviso o hotel novo so apareceria na busca quando o
+        # catalogo-worker reiniciasse.
+        avisar_busca(db, hotel.id)
     return hotel
 
 

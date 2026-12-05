@@ -1,0 +1,214 @@
+{
+  "info": {
+    "name": "Delta — Hotelaria",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "api",
+      "value": "http://localhost:8000/api/v1"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "senha",
+      "value": ""
+    },
+    {
+      "key": "cpf",
+      "value": ""
+    },
+    {
+      "key": "cidade",
+      "value": "Quixadá"
+    },
+    {
+      "key": "check_in",
+      "value": ""
+    },
+    {
+      "key": "check_out",
+      "value": ""
+    },
+    {
+      "key": "quarto_id",
+      "value": ""
+    },
+    {
+      "key": "reserva_id",
+      "value": ""
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Saúde da API",
+      "request": {
+        "method": "GET",
+        "url": "{{api}}/health",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Criar conta",
+      "request": {
+        "method": "POST",
+        "url": "{{api}}/auth/register",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nome\": \"Hóspede de demonstração\",\n  \"email\": \"{{email}}\",\n  \"senha\": \"{{senha}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "url": "{{api}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"senha\": \"{{senha}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code < 300) { pm.collectionVariables.set('token', pm.response.json().access_token); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cadastrar perfil de hóspede",
+      "request": {
+        "method": "POST",
+        "url": "{{api}}/hospedes",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nome\": \"Hóspede de demonstração\",\n  \"email\": \"{{email}}\",\n  \"cpf\": \"{{cpf}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Buscar hotéis",
+      "request": {
+        "method": "GET",
+        "url": "{{api}}/hoteis/busca?cidade={{cidade}}&check_in={{check_in}}&check_out={{check_out}}&adultos=1",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Orçar",
+      "request": {
+        "method": "POST",
+        "url": "{{api}}/reservas/orcamento",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quarto_id\": \"{{quarto_id}}\",\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"adultos\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Solicitar reserva",
+      "request": {
+        "method": "POST",
+        "url": "{{api}}/reservas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quarto_id\": \"{{quarto_id}}\",\n  \"check_in\": \"{{check_in}}\",\n  \"check_out\": \"{{check_out}}\",\n  \"adultos\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "if (pm.response.code < 300) { pm.collectionVariables.set('reserva_id', pm.response.json().id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Consultar status",
+      "request": {
+        "method": "GET",
+        "url": "{{api}}/reservas/{{reserva_id}}/status"
+      }
+    },
+    {
+      "name": "Minhas reservas",
+      "request": {
+        "method": "GET",
+        "url": "{{api}}/reservas"
+      }
+    },
+    {
+      "name": "Cancelar reserva",
+      "request": {
+        "method": "PATCH",
+        "url": "{{api}}/reservas/{{reserva_id}}/cancelar"
+      }
+    },
+    {
+      "name": "Auditoria (administrador)",
+      "request": {
+        "method": "GET",
+        "url": "{{api}}/reservas/auditoria?reserva_id={{reserva_id}}"
+      }
+    }
+  ]
+}

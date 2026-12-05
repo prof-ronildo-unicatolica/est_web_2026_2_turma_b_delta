@@ -3,6 +3,8 @@ import uuid
 import pytest
 
 from app.models.hotel import Cidade
+from app.models.outbox import OutboxEvento
+from app.services.catalogo_service import CatalogoService
 from app.services.hotel_service import (
     CidadeJaExisteError,
     CidadeNaoEncontradaError,
@@ -101,3 +103,33 @@ def test_hotel_service_listar_rejeita_cidade_inexistente(db_session):
 
     with pytest.raises(CidadeNaoEncontradaError):
         service.listar(uuid.uuid4())
+
+
+def test_criar_e_editar_hotel_publicam_evento_outbox(db_session):
+    cidade = Cidade(nome="Fortaleza")
+    db_session.add(cidade)
+    db_session.commit()
+    db_session.refresh(cidade)
+
+    service = HotelService(db_session)
+    hotel = service.criar("Hotel Antigo", cidade.id)
+
+    # A edicao fica no CatalogoService (PATCH /hoteis/{id}, Frente 2).
+    hotel_atualizado = CatalogoService(db_session).atualizar_hotel(
+        hotel.id,
+        {"nome": "Hotel Atualizado"},
+    )
+
+    eventos = (
+        db_session.query(OutboxEvento)
+        .filter_by(
+            tipo_evento="catalogo.hotel.atualizar",
+            agregado_id=hotel.id,
+        )
+        .all()
+    )
+
+    assert hotel_atualizado.nome == "Hotel Atualizado"
+    assert len(eventos) == 2
+    assert all(evento.dados["hotel_id"] == str(hotel.id) for evento in eventos)
+    assert all(evento.publicado_em is None for evento in eventos)

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     Column,
     ForeignKey,
@@ -78,13 +79,22 @@ class Hotel(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     nome: Mapped[str] = mapped_column(String(100), nullable=False)
     cidade_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("cidades.id", ondelete="CASCADE"), nullable=False,
+        ForeignKey("cidades.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
+
     estrelas: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     endereco: Mapped[str | None] = mapped_column(String(200), nullable=True)
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     descricao: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ativo: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
 
     cidade: Mapped["Cidade"] = relationship(back_populates="hoteis")
     comodidades: Mapped[list["Comodidade"]] = relationship(

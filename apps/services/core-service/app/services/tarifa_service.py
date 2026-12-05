@@ -79,8 +79,8 @@ class ServicoAdicionalService:
             raise ConflitoDeDadosError(f"O servico '{nome}' ja esta cadastrado.")
         return self.repository.create(nome=nome, preco=preco, cobranca=cobranca)
 
-    def listar(self) -> list[ServicoAdicional]:
-        return self.repository.listar_ativos()
+    def listar(self, apenas_ativos: bool = True) -> list[ServicoAdicional]:
+        return self.repository.listar(apenas_ativos=apenas_ativos)
 
     def desativar(self, servico_id: uuid.UUID) -> None:
         # Reservas antigas guardam o servico; por isso ele e desativado, nao apagado.

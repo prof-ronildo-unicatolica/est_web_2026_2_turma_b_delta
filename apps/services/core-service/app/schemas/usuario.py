@@ -62,3 +62,26 @@ class UsuarioPublic(BaseModel):
     email: str
     nome: str
     is_admin: bool
+
+
+class EsqueciSenhaRequest(BaseModel):
+    email: Annotated[EmailStr, Field(max_length=100)]
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalizar_email(cls, value):
+        return AuthCredentials.normalizar_email(value)
+
+
+class RedefinirSenhaRequest(BaseModel):
+    token: Annotated[str, StringConstraints(min_length=20, max_length=200)]
+    nova_senha: Annotated[str, StringConstraints(min_length=8)]
+
+    @field_validator("nova_senha")
+    @classmethod
+    def limitar_senha_para_bcrypt(cls, value: str) -> str:
+        return AuthCredentials.limitar_senha_para_bcrypt(value)
+
+
+class Mensagem(BaseModel):
+    message: str

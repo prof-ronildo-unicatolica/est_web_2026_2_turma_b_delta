@@ -1,41 +1,84 @@
-
+﻿
 import { useEffect, useState } from 'react'
 import AuthModal from './components/AuthModal'
+import BuscaHoteis from './components/BuscaHoteis'
+import PainelReservas from './components/PainelReservas'
+import PainelCatalogo from './components/PainelCatalogo'
+import PainelFavoritos from './components/PainelFavoritos'
+import { consultarApi } from './reservasApi'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 const TOKEN_KEY = 'reservas_access_token'
 
 export default function App() {
-  const [hoteis, setHoteis] = useState([])
-  const [carregando, setCarregando] = useState(true)
-  const [erroApi, setErroApi] = useState('')
-
   const [account, setAccount] = useState(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [authMode, setAuthMode] = useState(null)
   const [authError, setAuthError] = useState('')
   const [authMessage, setAuthMessage] = useState('')
+  const [tokenRedefinicao, setTokenRedefinicao] = useState(null)
+  const [favoritos, setFavoritos] = useState(null)
+  const [erroFavoritos, setErroFavoritos] = useState('')
+  const [salvandoFavorito, setSalvandoFavorito] = useState(false)
 
+  const hospede = account && !account.is_admin
+  const contaComFavoritos = hospede ? account.email : null
+
+  // Link do e-mail "esqueci minha senha": /?redefinir=<token>.
   useEffect(() => {
-    async function buscarHoteis() {
-      try {
-        const resposta = await fetch('/api/v1/hoteis')
+    const url = new URL(window.location.href)
+    const token = url.searchParams.get('redefinir')
+    if (!token) return
 
-        if (!resposta.ok) {
-          throw new Error('Não foi possível carregar as hospedagens.')
-	}
-        const dados = await resposta.json()
-        setHoteis(dados)
-      } catch (erro) {
-        console.error('Erro ao buscar hotéis:', erro)
-        setErroApi('Não foi possível carregar as hospedagens.')
-      } finally {
-        setCarregando(false)
-      }
+    setTokenRedefinicao(token)
+    setAuthMode('reset')
+    url.searchParams.delete('redefinir')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }, [])
+
+  // Recarrega os favoritos sempre que muda a conta de hospede logada.
+  useEffect(() => {
+    if (!contaComFavoritos) {
+      setFavoritos(null)
+      return
     }
 
-    buscarHoteis()
-  }, [])
+    const controller = new AbortController()
+    setErroFavoritos('')
+
+    consultarApi('/favoritos', { signal: controller.signal })
+      .then(setFavoritos)
+      .catch((error) => {
+        if (!controller.signal.aborted) setErroFavoritos(error.message)
+      })
+
+    return () => controller.abort()
+  }, [contaComFavoritos])
+
+  async function alternarFavorito(hotel) {
+    if (!account) {
+      setAuthError('')
+      setAuthMessage('Entre na sua conta para guardar hotÃ©is favoritos.')
+      setAuthMode('login')
+      return
+    }
+
+    const jaFavorito = favoritos?.some((favorito) => favorito.id === hotel.id)
+    setSalvandoFavorito(true)
+    setErroFavoritos('')
+
+    try {
+      await consultarApi(`/favoritos/${hotel.id}`, {
+        method: jaFavorito ? 'DELETE' : 'PUT',
+      })
+      setFavoritos(await consultarApi('/favoritos'))
+    } catch (error) {
+      setErroFavoritos(error.message)
+    } finally {
+      setSalvandoFavorito(false)
+    }
+  }
+
   useEffect(() => {
     const token = sessionStorage.getItem(TOKEN_KEY)
 
@@ -54,7 +97,7 @@ export default function App() {
         }
 
         if (!response.ok) {
-          throw new Error('Não foi possível verificar a sessão.')
+          throw new Error('NÃ£o foi possÃ­vel verificar a sessÃ£o.')
         }
 
         return response.json()
@@ -67,69 +110,7 @@ export default function App() {
       })
       .finally(() => setCheckingSession(false))
   }, [])
-  const [destino, setDestino] = useState('')
-  const [destinoBusca, setDestinoBusca] = useState('')
-  const [mensagemBusca, setMensagemBusca] = useState('')
-  const [entrada, setEntrada] = useState('')
-  const [saida, setSaida] = useState('')
-  const [adultos, setAdultos] = useState(2)
-  const [criancas, setCriancas] = useState(0)
-  const [quartos, setQuartos] = useState(1)
-  const [aceitaAnimais, setAceitaAnimais] = useState(false)
-  const [mostrarHospedes, setMostrarHospedes] = useState(false)
-  const [hotelSelecionado, setHotelSelecionado] = useState(null)
-  const hoteisExibidos = hoteis.map((hotel) => ({
-    ...hotel,
-    cidade: hotel.cidade?.nome || 'Cidade não informada',
-    estado: 'Ceará',
-    avaliacao: 0,
-    categoria: 'Sem avaliação',
-    preco: 0,
-    capacidade: 0,
-    quartosDisponiveis: 0,
-    aceitaAnimais: false,
-    imagem: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=900',
-    descricao: 'Consulte informações sobre esta hospedagem.',
-  }))
 
-  const realizarBusca = () => {
-  if (entrada && saida && saida <= entrada) {
-    setMensagemBusca('A data de check-out deve ser posterior ao check-in.')
-    return
-  }
-
-  setDestinoBusca(destino)
-  setMensagemBusca('')
-
-  document.getElementById('hoteis')?.scrollIntoView({
-    behavior: 'smooth',
-  })
-}
-
-  
-  const hoteisFiltrados = hoteisExibidos.filter((hotel) => {
-    const correspondeDestino =
-      `${hotel.nome} ${hotel.cidade} ${hotel.estado}`
-        .toLowerCase()
-        .includes(destinoBusca.toLowerCase())
-
-    // Preços e avaliações ainda não são fornecidos pela API.
-    const correspondePreco = true
-    const correspondeAvaliacao = true
-
-    const correspondeHospedes = true
-    const correspondeQuartos = true
-    const correspondeAnimais = true
-
-    return (
-      correspondeDestino &&
-      correspondePreco &&
-      correspondeAvaliacao &&
-      correspondeHospedes &&
-      correspondeQuartos &&
-      correspondeAnimais
-    )
-  })
 
   function abrirAutenticacao(mode) {
     setAuthError('')
@@ -167,7 +148,7 @@ export default function App() {
       if (isRegister) {
         if (!response.ok) {
           setAuthError(
-            'Confira o nome, o e-mail e a senha (mínimo 8 caracteres e até 72 bytes).',
+            'Confira o nome, o e-mail e a senha (mÃ­nimo 8 caracteres e atÃ© 72 bytes).',
           )
           return false
         }
@@ -179,7 +160,7 @@ export default function App() {
       }
 
       if (!response.ok) {
-        setAuthError('E-mail ou senha inválidos.')
+        setAuthError('E-mail ou senha invÃ¡lidos.')
         return false
       }
 
@@ -189,7 +170,7 @@ export default function App() {
       })
 
       if (!profileResponse.ok) {
-        setAuthError('Não foi possível iniciar a sessão. Tente novamente.')
+        setAuthError('NÃ£o foi possÃ­vel iniciar a sessÃ£o. Tente novamente.')
         return false
       }
 
@@ -199,10 +180,11 @@ export default function App() {
       setAuthMode(null)
       return true
     } catch {
-      setAuthError('Não foi possível conectar ao serviço de autenticação.')
+      setAuthError('NÃ£o foi possÃ­vel conectar ao serviÃ§o de autenticaÃ§Ã£o.')
       return false
     }
   }
+
 
 
   return (
@@ -213,17 +195,32 @@ export default function App() {
             <span className="logo-icon">H</span>
             hospeda<span>+</span>
           </a>
+
           <div className="navbar-links">
-            <a href="#inicio">Início</a>
-            <a href="#hoteis">Hospedagens</a>
+            <a href="#inicio">InÃ­cio</a>
+            <a href="#busca-hoteis">Hospedagens</a>
+
+            {hospede && (
+              <a href="#painel-favoritos">Favoritos</a>
+            )}
+
+            {account && (
+              <a href="#painel-reservas">Reservas</a>
+            )}
+
+            {account?.is_admin && (
+              <a href="#painel-catalogo">CatÃ¡logo</a>
+            )}
+
             <a href="#sobre">Sobre</a>
           </div>
+
 
           <div className="d-flex align-items-center gap-2">
             {account ? (
               <>
                 <span className="badge text-bg-secondary">
-                  {account.is_admin ? 'Administrador' : 'Hóspede'}
+                  {account.is_admin ? 'Administrador' : 'HÃ³spede'}
                 </span>
                 <button
                   className="btn btn-outline-primary btn-sm px-3"
@@ -269,7 +266,7 @@ export default function App() {
           <div className="hero-overlay"></div>
 
           <div className="hotel-container hero-content">
-            <span className="hero-tag">SUA PRÓXIMA VIAGEM COMEÇA AQUI</span>
+            <span className="hero-tag">SUA PRÃ“XIMA VIAGEM COMEÃ‡A AQUI</span>
 
             <h1>
               Encontre o lugar
@@ -279,271 +276,44 @@ export default function App() {
 
             <p>
               Compare hospedagens, descubra destinos e encontre
-              a melhor opção para sua viagem.
+              a melhor opÃ§Ã£o para sua viagem.
             </p>
-
-            <div className="search-panel">
-              <div className="search-field destination-field">
-                <label htmlFor="destino">DESTINO</label>
-                <input
-                  id="destino"
-                  type="text"
-                  placeholder="Para onde você vai?"
-                  value={destino}
-                  onChange={(e) => setDestino(e.target.value)}
-                />
-              </div>
-
-              <div className="search-field">
-                <label htmlFor="entrada">CHECK-IN</label>
-                <input
-                  id="entrada"
-                  type="date"
-                  lang="pt-BR"
-                  value={entrada}
-                  onChange={(e) => setEntrada(e.target.value)}
-                />
-              </div>
-
-              <div className="search-field">
-                <label htmlFor="saida">CHECK-OUT</label>
-                <input
-                  id="saida"
-                  type="date"
-                  lang="pt-BR"
-                  value={saida}
-                  onChange={(e) => setSaida(e.target.value)}
-                  min={entrada || undefined}
-                />
-              </div>
-
-            <div className="search-field guests-field">
-              <label>HÓSPEDES E QUARTOS</label>
-
-              <button
-                type="button"
-                className="guests-trigger"
-                onClick={() => setMostrarHospedes(!mostrarHospedes)}
-              >
-                {adultos + criancas} {(adultos + criancas) === 1 ? 'hóspede' : 'hóspedes'},{' '}
-                {quartos} {quartos === 1 ? 'quarto' : 'quartos'}
-                <span>⌄</span>
-              </button>
-
-              {mostrarHospedes && (
-                <div className="guests-dropdown">
-                  {[
-                    {
-                      nome: 'Adultos',
-                      quantidade: adultos,
-                      alterar: setAdultos,
-                      minimo: 1,
-                    },
-                    {
-                      nome: 'Crianças',
-                      quantidade: criancas,
-                      alterar: setCriancas,
-                      minimo: 0,
-                    },
-                    {
-                      nome: 'Quartos',
-                      quantidade: quartos,
-                      alterar: setQuartos,
-                      minimo: 1,
-                    },
-                  ].map((item) => (
-                    <div className="guest-counter" key={item.nome}>
-                      <strong>{item.nome}</strong>
-
-                      <div className="counter-controls">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            item.alterar(Math.max(item.minimo, item.quantidade - 1))
-                          }
-                          disabled={item.quantidade <= item.minimo}
-                        >
-                          −
-                        </button>
-
-                        <span>{item.quantidade}</span>
-
-                        <button
-                          type="button"
-                          onClick={() => item.alterar(item.quantidade + 1)}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="pets-option">
-                    <div>
-                      <strong>Aceita animais</strong>
-                      <small>Ver só estadias que aceitam animais</small>
-                    </div>
-
-                    <input
-                      type="checkbox"
-                      checked={aceitaAnimais}
-                      onChange={(e) => setAceitaAnimais(e.target.checked)}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    className="guests-confirm"
-                    onClick={() => setMostrarHospedes(false)}
-                  >
-                    Confirmar
-                  </button>
-                </div>
-              )}
-            </div>
-
-              <button
-                className="search-button"
-                onClick={realizarBusca}
-              >
-                Buscar
-              </button>
-            </div>
-
-              {mensagemBusca && (
-                <div
-                  className={`search-feedback ${
-                    mensagemBusca.includes('posterior') ? 'error' : 'success'
-                  }`}
-                  role="status"
-                >
-                  <span className="feedback-icon">
-                    {mensagemBusca.includes('posterior') ? '⚠' : '✓'}
-                  </span>
-                  {mensagemBusca}
-                </div>
-              )}
 
           </div>
         </section>
 
-        <section className="hotel-container results-section" id="hoteis">
+        <div className="hotel-container py-4">
+          <BuscaHoteis
+            account={account}
+            favoritos={new Set(favoritos?.map((hotel) => hotel.id) ?? [])}
+            onAlternarFavorito={hospede ? alternarFavorito : undefined}
+          />
 
-        <div className="section-heading">
-            <div>
-              <span className="section-eyebrow">ENCONTRE SUA HOSPEDAGEM</span>
-              <h2>Explore hospedagens</h2>
-              <p>Compare opções e escolha a melhor para você.</p>
-            </div>
-
-            <div className="results-tools">
-              <span className="results-count">
-                {hoteisFiltrados.length} hospedagens encontradas
-              </span>
-            </div>
-          </div>
-          <div className="results-layout">
-          <div className="hotel-list">
-            {carregando ? (
-              <div className="empty-results">
-                <h3>Carregando hospedagens...</h3>
-                <p>Estamos buscando as melhores opções para você.</p>
-              </div>
-            ) : erroApi ? (
-              <div className="empty-results">
-                <h3>Não foi possível carregar as hospedagens</h3>
-                <p>{erroApi}</p>
-              </div>
-            ) : hoteisFiltrados.length > 0 ? (
-              hoteisFiltrados.map((hotel) => (
-                <article className="hotel-card" key={hotel.id}>
-                  <img
-                    className="hotel-image"
-                    src={hotel.imagem}
-                    alt={hotel.nome}
-                  />
-
-                  <div className="hotel-information">
-                    <span className="hotel-location">
-                      {hotel.cidade}, {hotel.estado}
-                    </span>
-
-                    <h3>{hotel.nome}</h3>
-
-                    <p>{hotel.descricao}</p>
-
-                    <span className="hotel-rating">
-                      Avaliação não informada
-                    </span>
-                  </div>
-
-                  <div className="hotel-price">
-                    <span>Valores</span>
-                    <strong>Consulte a hospedagem</strong>
-                    <button
-                      onClick={() => setHotelSelecionado(hotel)}
-                    >
-                      Ver hospedagem
-                    </button>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <div className="empty-results">
-                <h3>Nenhuma hospedagem encontrada</h3>
-                <p>Tente pesquisar outro destino ou alterar os filtros.</p>
-              </div>
-            )}
-          </div>
-          </div>
-          </section>
-          {hotelSelecionado && (
-            <div className="hotel-modal-overlay">
-              <div className="hotel-modal">
-                <button
-                  className="hotel-modal-close"
-                  onClick={() => setHotelSelecionado(null)}
-                  aria-label="Fechar detalhes"
-                >
-                  ×
-                </button>
-
-                <img
-                  src={hotelSelecionado.imagem}
-                  alt={hotelSelecionado.nome}
-                />
-
-                <div className="hotel-modal-content">
-                  <span>
-                    {hotelSelecionado.cidade}, {hotelSelecionado.estado}
-                  </span>
-
-                  <h2>{hotelSelecionado.nome}</h2>
-
-                  <p>{hotelSelecionado.descricao}</p>
-
-                  <p>Avaliação: Não informada</p>
-
-                  <p>Capacidade: Não informada</p>
-
-                  <p>Quartos disponíveis: Não informado</p>
-
-                  <p>Política para animais: Não informada</p>
-
-                  <strong>Consulte os valores da hospedagem.</strong>
-                </div>
-              </div>
-            </div>
+          {hospede && (
+            <PainelFavoritos
+              favoritos={favoritos}
+              erro={erroFavoritos}
+              ocupado={salvandoFavorito}
+              onRemover={alternarFavorito}
+            />
           )}
-        </main>
+
+          {account && (
+            <PainelReservas admin={account.is_admin} />
+          )}
+
+          {account?.is_admin && <PainelCatalogo />}
+        </div>
+      </main>
+
       <footer className="hotel-footer" id="sobre">
         <div className="hotel-container">
           <a className="hotel-logo" href="#">
             <span className="logo-icon">H</span>
             hospeda<span>+</span>
           </a>
-          <p>Encontre sua próxima hospedagem com mais facilidade.</p>
-          <small>Projeto acadêmico · Estágio II · 2026</small>
+          <p>Encontre sua prÃ³xima hospedagem com mais facilidade.</p>
+          <small>Projeto acadÃªmico Â· EstÃ¡gio II Â· 2026</small>
         </div>
       </footer>
 

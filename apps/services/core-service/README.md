@@ -158,6 +158,11 @@ Após iniciar o servidor, acesse a documentação interativa oficial do Swagger 
 * **`GET /api/v1/reservas/{id}/status`**: Estado atual e histórico da reserva.
 * **`PATCH /api/v1/reservas/{id}/cancelar`**: Cancela aplicando a política de multa e reembolso.
 * **`POST|GET /api/v1/reservas/{id}/avaliacao`**: Avaliação da estadia pelo próprio hóspede.
+* **`GET /api/v1/reservas/{id}/cancelamento`**: Prévia da multa e do reembolso, sem cancelar.
+* **`GET /api/v1/hoteis/{id}/avaliacoes`**: Avaliações públicas do hotel (nota média, total e as mais recentes).
+* **`GET /api/v1/quartos/{id}/calendario?inicio=&dias=`**: Noites livres e diária de cada noite, com temporada (até 62 dias).
+* **`GET /api/v1/favoritos`**, **`PUT|DELETE /api/v1/favoritos/{hotel_id}`**: Hotéis favoritos do usuário logado.
+* **`POST /api/v1/auth/esqueci-senha`** e **`POST /api/v1/auth/redefinir-senha`**: Link de uso único para criar uma nova senha.
 * **`/api/v1/temporadas`** e **`/api/v1/servicos-adicionais`**: Multiplicadores de temporada e serviços contratáveis (escrita só para administradores).
 
 As portas de PostgreSQL, MongoDB e RabbitMQ no Compose ficam vinculadas a
@@ -215,6 +220,22 @@ não reembolsável → (225 + 90 + 45) x 2 + 67,50 − 78,75 = **R$ 708,75**.
   processamento do pagamento nem depois do horário de check-in.
 * Só o hóspede da reserva avalia, com a reserva confirmada e depois do
   check-out (12h). Uma avaliação por estadia.
+
+### Funções do hóspede
+
+* **Avaliações públicas:** mostram só o primeiro nome e a inicial do sobrenome
+  de quem avaliou ("Maria S.").
+* **Calendário de preços:** uma noite fica ocupada pelas mesmas reservas que
+  bloqueiam o quarto na busca (processando ou confirmada). O preço é a diária
+  base com a temporada do dia; o valor final continua vindo do orçamento.
+* **Favoritos:** adicionar e remover são idempotentes (repetir não dá erro).
+* **Esqueci minha senha:** a resposta é a mesma para e-mail cadastrado ou não.
+  O link vale `REDEFINICAO_SENHA_MINUTOS` (30 min), serve uma vez só, e pedir de
+  novo invalida o anterior. O banco guarda só o hash SHA-256 do token. O link
+  aponta para `FRONTEND_URL`. Com `SMTP_HOST` vazio (desenvolvimento), o e-mail
+  não é enviado: o texto, com o link, aparece em `docker compose logs core-service`.
+  Para enviar de verdade, preencha `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`,
+  `SMTP_SENHA` e `SMTP_REMETENTE` no `.env`.
 
 ### Concorrência, duplicidade e falhas
 

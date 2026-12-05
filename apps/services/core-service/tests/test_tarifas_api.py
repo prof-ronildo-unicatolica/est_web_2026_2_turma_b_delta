@@ -135,4 +135,8 @@ def test_servicos_adicionais(admin_client, client, criar_usuario):
     servico_id = criado.json()["id"]
     assert admin_client.delete(f"/api/v1/servicos-adicionais/{servico_id}").status_code == 204
     assert client.get("/api/v1/servicos-adicionais").json() == []
+    rota_admin = "/api/v1/servicos-adicionais/admin"
+    assert client.get(rota_admin, headers=cabecalho).status_code == 403
+    servicos_admin = admin_client.get(rota_admin).json()
+    assert [(item["id"], item["ativo"]) for item in servicos_admin] == [(servico_id, False)]
     assert admin_client.delete(f"/api/v1/servicos-adicionais/{servico_id}").status_code == 404
