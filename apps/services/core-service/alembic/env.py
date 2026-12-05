@@ -6,7 +6,7 @@ from alembic import context
 
 # Importar modelos e configurações
 from app.core.config import settings
-from app.models import favorito, hotel, outbox, redefinicao_senha, reserva
+from app.models import favorito, fila_espera, hotel, outbox, redefinicao_senha, reserva
 from app.models.tutorial import Base
 from app.models.usuario import Usuario
 

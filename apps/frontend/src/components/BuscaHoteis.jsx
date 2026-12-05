@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { consultarApi, emAndamento, formatarPreco } from '../reservasApi'
 import AvaliacoesHotel from './AvaliacoesHotel'
 import CalendarioPrecos from './CalendarioPrecos'
+import { BotaoFilaEspera } from './FilaEspera'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
@@ -14,8 +15,8 @@ const formularioInicial = {
   estrelas: '',
 }
 
-export default function BuscaHoteis({ account, favoritos, onAlternarFavorito }) {
-  const [formulario, setFormulario] = useState(formularioInicial)
+export default function BuscaHoteis({ account, favoritos, onAlternarFavorito, onInscrever, versaoRemocao, datasIniciais }) {
+  const [formulario, setFormulario] = useState({ ...formularioInicial, ...datasIniciais })
   const [resultados, setResultados] = useState([])
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
@@ -122,6 +123,7 @@ export default function BuscaHoteis({ account, favoritos, onAlternarFavorito }) 
       check_out: dados.check_out,
       adultos: dados.adultos,
       criancas: dados.criancas,
+      incluir_ocupados: 'true',
     })
 
     if (dados.estrelas) {
@@ -701,7 +703,7 @@ export default function BuscaHoteis({ account, favoritos, onAlternarFavorito }) 
 
                       <hr />
 
-                      <h5 className="fw-bold">Quartos disponíveis</h5>
+                      <h5 className="fw-bold">Quartos</h5>
                       {hotel.quartos?.map((quarto) => (
                         <div
                           className="border rounded p-3 mt-2"
@@ -722,16 +724,30 @@ export default function BuscaHoteis({ account, favoritos, onAlternarFavorito }) 
                           </div>
 
                           <div className="mt-3">
-                            <button
-                              type="button"
-                              className="btn btn-success btn-sm"
-                              onClick={() => cotarQuarto(quarto)}
-                              disabled={Boolean(reservandoId) || mostrarCadastroHospede}
-                            >
-                              {reservandoId === quarto.id
-                                ? 'Aguarde...'
-                                : 'Consultar preço'}
-                            </button>
+                            {quarto.disponivel === false ? (
+                              <>
+                                <span className="text-secondary small me-2">Ocupado no período</span>
+                                {account && !account.is_admin ? (
+                                  <BotaoFilaEspera
+                                    key={`${criterios.check_in}-${criterios.check_out}-${versaoRemocao}`}
+                                    quarto={quarto}
+                                    criterios={criterios}
+                                    onInscrever={onInscrever}
+                                  />
+                                ) : !account && <span className="small">Entre para receber um aviso.</span>}
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-success btn-sm"
+                                onClick={() => cotarQuarto(quarto)}
+                                disabled={Boolean(reservandoId) || mostrarCadastroHospede}
+                              >
+                                {reservandoId === quarto.id
+                                  ? 'Aguarde...'
+                                  : 'Consultar preço'}
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="btn btn-outline-secondary btn-sm ms-2"

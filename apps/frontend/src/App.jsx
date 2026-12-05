@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AuthModal from './components/AuthModal'
 import BuscaHoteis from './components/BuscaHoteis'
 import PainelReservas from './components/PainelReservas'
+import PainelFilaEspera from './components/FilaEspera'
 import PainelCatalogo from './components/PainelCatalogo'
 import PainelFavoritos from './components/PainelFavoritos'
 import { consultarApi } from './reservasApi'
@@ -19,6 +20,10 @@ export default function App() {
   const [favoritos, setFavoritos] = useState(null)
   const [erroFavoritos, setErroFavoritos] = useState('')
   const [salvandoFavorito, setSalvandoFavorito] = useState(false)
+  const [versaoFila, setVersaoFila] = useState(0)
+  const [versaoRemocao, setVersaoRemocao] = useState(0)
+  const [consultaFila, setConsultaFila] = useState(null)
+  const consultaAtiva = consultaFila?.email === account?.email ? consultaFila : null
   const hospede = account && !account.is_admin
   // Recarrega os favoritos sempre que muda a conta de hospede logada.
   const contaComFavoritos = hospede ? account.email : null
@@ -254,7 +259,10 @@ export default function App() {
               {account ? (
                 <>
                   {hospede && (
-                    <a className="nav-link text-light" href="#painel-favoritos">Favoritos</a>
+                    <>
+                      <a className="nav-link text-light" href="#painel-favoritos">Favoritos</a>
+                      <a className="nav-link text-light" href="#painel-fila-espera">Fila de espera</a>
+                    </>
                   )}
                   <a className="nav-link text-light" href="#painel-reservas">Reservas</a>
                   <span className="badge text-bg-secondary">
@@ -303,8 +311,11 @@ export default function App() {
       <main className="container">
         <h1 className="visually-hidden">Rede Hoteleira</h1>
         <BuscaHoteis
-          key={`busca-${account?.email ?? 'visitante'}`}
+          key={`busca-${account?.email ?? 'visitante'}-${consultaAtiva?.vez ?? 0}`}
           account={account}
+          datasIniciais={consultaAtiva?.datas}
+          onInscrever={() => setVersaoFila((versao) => versao + 1)}
+          versaoRemocao={versaoRemocao}
           favoritos={new Set(favoritos?.map((favorito) => favorito.id))}
           onAlternarFavorito={account?.is_admin ? undefined : alternarFavorito}
         />
@@ -317,6 +328,21 @@ export default function App() {
           />
         )}
         {/* Os keys recriam os paineis quando a conta muda; o prefixo evita key repetido. */}
+        {hospede && (
+          <PainelFilaEspera
+            key={`fila-${account.email}`}
+            versao={versaoFila}
+            onAlterar={() => {
+              setVersaoFila((versao) => versao + 1)
+              setVersaoRemocao((versao) => versao + 1)
+            }}
+            onConsultar={({ cidade, check_in, check_out }) => setConsultaFila((atual) => ({
+              email: account.email,
+              vez: (atual?.vez ?? 0) + 1,
+              datas: { cidade, check_in, check_out },
+            }))}
+          />
+        )}
         {account && <PainelReservas key={`reservas-${account.email}`} admin={account.is_admin} />}
         {account?.is_admin && <PainelCatalogo key={`catalogo-${account.email}`} />}
       </main>
