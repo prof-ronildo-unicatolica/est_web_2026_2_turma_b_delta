@@ -126,12 +126,59 @@ export default function App() {
     setAuthMessage('')
   }
 
-  async function enviarAutenticacao(form) {
+  async function enviarAutenticacao(form, token) {
     setAuthError('')
     setAuthMessage('')
+
     const isRegister = authMode === 'register'
 
     try {
+      if (authMode === 'forgot') {
+        const response = await fetch(`${API_BASE}/auth/esqueci-senha`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: form.email }),
+        })
+
+        const result = await response.json()
+
+        if (!response.ok) {
+          setAuthError(result.detail || 'Não foi possível solicitar a redefinição.')
+          return false
+        }
+
+        setAuthMessage(result.message)
+        return true
+      }
+
+      if (authMode === 'reset') {
+        if (form.senha !== form.confirmacao) {
+          setAuthError('As senhas não coincidem.')
+          return false
+        }
+
+        const response = await fetch(`${API_BASE}/auth/redefinir-senha`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token,
+            nova_senha: form.senha,
+          }),
+        })
+
+        const result = await response.json()
+
+        if (!response.ok) {
+          setAuthError(result.detail || 'Não foi possível redefinir a senha.')
+          return false
+        }
+
+        setAuthMessage(result.message)
+        setTokenRedefinicao(null)
+        setAuthMode('login')
+        return true
+      }
+
       const response = await fetch(
         `${API_BASE}/auth/${isRegister ? 'register' : 'login'}`,
         {
@@ -148,7 +195,7 @@ export default function App() {
       if (isRegister) {
         if (!response.ok) {
           setAuthError(
-            'Confira o nome, o e-mail e a senha (mÃ­nimo 8 caracteres e atÃ© 72 bytes).',
+            'Confira o nome, o e-mail e a senha (mínimo 8 caracteres e até 72 bytes).',
           )
           return false
         }
@@ -160,7 +207,7 @@ export default function App() {
       }
 
       if (!response.ok) {
-        setAuthError('E-mail ou senha invÃ¡lidos.')
+        setAuthError('E-mail ou senha inválidos.')
         return false
       }
 
@@ -170,7 +217,7 @@ export default function App() {
       })
 
       if (!profileResponse.ok) {
-        setAuthError('NÃ£o foi possÃ­vel iniciar a sessÃ£o. Tente novamente.')
+        setAuthError('Não foi possível iniciar a sessão. Tente novamente.')
         return false
       }
 
@@ -180,7 +227,7 @@ export default function App() {
       setAuthMode(null)
       return true
     } catch {
-      setAuthError('NÃ£o foi possÃ­vel conectar ao serviÃ§o de autenticaÃ§Ã£o.')
+      setAuthError('Não foi possível conectar ao serviço de autenticação.')
       return false
     }
   }
@@ -320,6 +367,7 @@ export default function App() {
       {authMode && (
         <AuthModal
           mode={authMode}
+          tokenRedefinicao={tokenRedefinicao}
           account={account}
           error={authError}
           message={authMessage}

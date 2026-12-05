@@ -27,6 +27,7 @@ const TEXTOS = {
 
 export default function AuthModal({
   mode,
+  tokenRedefinicao,
   account,
   error,
   message,
@@ -51,7 +52,7 @@ export default function AuthModal({
   async function handleSubmit(event) {
     event.preventDefault()
     setSubmitting(true)
-    const accepted = await onSubmit(form)
+    const accepted = await onSubmit(form, isReset ? tokenRedefinicao : null)
     if (accepted) {
       setForm((previous) => ({ ...previous, senha: '', confirmacao: '' }))
     }
