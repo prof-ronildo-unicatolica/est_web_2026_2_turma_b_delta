@@ -1,8 +1,8 @@
 """Envio de e-mail.
 
-Com SMTP_HOST configurado, envia pelo servidor SMTP. Sem ele (desenvolvimento),
-so registra a mensagem no log do core-service: o link de redefinicao de senha
-aparece em `docker compose logs core-service`.
+Com SMTP_HOST configurado, envia pelo servidor SMTP (no docker-compose, o
+Mailpit: os e-mails aparecem em http://localhost:8025). Sem ele, so registra a
+mensagem no log.
 """
 
 import logging
@@ -14,7 +14,8 @@ from app.core.config import settings
 logger = logging.getLogger("app.correio")
 
 
-def enviar_email(destinatario: str, assunto: str, texto: str) -> None:
+def enviar_email(destinatario: str, assunto: str, texto: str) -> bool:
+    """Devolve False se o servidor SMTP falhar; quem chama decide se tenta de novo."""
     if not settings.SMTP_HOST:
         logger.warning(
             "SMTP_HOST vazio: e-mail nao enviado (modo de desenvolvimento).\n"
@@ -23,7 +24,7 @@ def enviar_email(destinatario: str, assunto: str, texto: str) -> None:
             assunto,
             texto,
         )
-        return
+        return True
 
     mensagem = EmailMessage()
     mensagem["From"] = settings.SMTP_REMETENTE
@@ -38,5 +39,7 @@ def enviar_email(destinatario: str, assunto: str, texto: str) -> None:
                 smtp.login(settings.SMTP_USUARIO, settings.SMTP_SENHA)
             smtp.send_message(mensagem)
     except (OSError, smtplib.SMTPException):
-        # Roda depois da resposta: uma falha aqui nao pode derrubar a API.
+        # Uma falha aqui nao pode derrubar a API nem o worker.
         logger.exception("Falha ao enviar e-mail para %s.", destinatario)
+        return False
+    return True

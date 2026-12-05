@@ -232,10 +232,31 @@ não reembolsável → (225 + 90 + 45) x 2 + 67,50 − 78,75 = **R$ 708,75**.
 * **Esqueci minha senha:** a resposta é a mesma para e-mail cadastrado ou não.
   O link vale `REDEFINICAO_SENHA_MINUTOS` (30 min), serve uma vez só, e pedir de
   novo invalida o anterior. O banco guarda só o hash SHA-256 do token. O link
-  aponta para `FRONTEND_URL`. Com `SMTP_HOST` vazio (desenvolvimento), o e-mail
-  não é enviado: o texto, com o link, aparece em `docker compose logs core-service`.
-  Para enviar de verdade, preencha `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`,
-  `SMTP_SENHA` e `SMTP_REMETENTE` no `.env`.
+  aponta para `FRONTEND_URL`. No docker-compose o e-mail vai para o Mailpit
+  (veja abaixo).
+
+### Avisos por e-mail
+
+O hóspede recebe e-mail quando a reserva é **confirmada**, **recusada** (com o
+motivo) ou **cancelada** (com multa e reembolso). Quem está na **fila de espera**
+recebe e-mail quando o quarto fica livre nas datas pedidas.
+
+* O aviso entra no outbox na mesma transação da mudança de status, já com os
+  dados do momento. O despachante do outbox publica na fila
+  `notificacoes-email`, e o `notificacao-worker` monta o texto e envia.
+* **Sem repetição:** cada aviso tem um `evento_id`. Os já enviados ficam em
+  `notificacoes_enviadas` (migração `009`), e mensagem entregue de novo não vira
+  um segundo e-mail.
+* **Sem perda:** se o servidor de e-mail falhar, o worker tenta 3 vezes. Se
+  continuar falhando, a mensagem fica guardada em `notificacoes-email.dlq`
+  (aparece no painel do RabbitMQ) em vez de sumir. Aviso impossível de montar
+  vai direto para essa fila de descarte.
+* **Mailpit:** no docker-compose, todo e-mail (avisos e "esqueci minha senha")
+  vai para o Mailpit, uma caixa de e-mail de teste. Veja em
+  **http://localhost:8025**; nada sai para a internet.
+* **Servidor de verdade:** preencha `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS=true`,
+  `SMTP_USUARIO`, `SMTP_SENHA` e `SMTP_REMETENTE` no `.env`. Sem `SMTP_HOST`
+  (fora do docker-compose), o e-mail só aparece no log.
 
 ### Concorrência, duplicidade e falhas
 

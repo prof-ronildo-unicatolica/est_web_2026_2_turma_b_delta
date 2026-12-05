@@ -52,6 +52,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # Caixa de e-mail de desenvolvimento: guarda tudo o que o sistema envia
+  # (nada sai para a internet). Os e-mails aparecem em http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    container_name: hotel-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
   # ─── Backend (Core Service) ─────────────────────────────────────────────────
   core-service:
     build:
@@ -70,10 +80,12 @@ services:
       - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
       - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
-      # Esqueci minha senha: sem SMTP_HOST o e-mail vai para o log do core-service.
+      # E-mail: no docker-compose vai para o Mailpit (http://localhost:8025).
+      # Para enviar de verdade, defina SMTP_HOST, SMTP_PORT, SMTP_TLS etc. no .env.
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
-      - SMTP_HOST=${SMTP_HOST:-}
-      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_TLS=${SMTP_TLS:-false}
       - SMTP_USUARIO=${SMTP_USUARIO:-}
       - SMTP_SENHA=${SMTP_SENHA:-}
       - SMTP_REMETENTE=${SMTP_REMETENTE:-nao-responda@rede-hoteleira.local}
@@ -86,6 +98,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     command: >
       sh -c "
         poetry run alembic upgrade head &&
@@ -192,6 +206,42 @@ services:
       rabbitmq:
         condition: service_healthy
     command: poetry run python -u -m app.workers.catalogo_worker
+
+  # Envia por e-mail os avisos da fila notificacoes-email: reserva confirmada,
+  # recusada ou cancelada e vaga liberada na fila de espera.
+  notificacao-worker:
+    build:
+      context: ./apps/services/core-service
+      dockerfile: Dockerfile
+    container_name: hotel-notificacao-worker
+    restart: unless-stopped
+    environment:
+      - POSTGRES_SERVER=${POSTGRES_SERVER:?Defina POSTGRES_SERVER no arquivo .env}
+      - POSTGRES_USER=${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+      - POSTGRES_DB=${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      - POSTGRES_PORT=${POSTGRES_PORT:?Defina POSTGRES_PORT no arquivo .env}
+      - MONGODB_URL=${MONGODB_URL:?Defina MONGODB_URL no arquivo .env}
+      - MONGODB_DB=${MONGODB_DB:?Defina MONGODB_DB no arquivo .env}
+      - RABBITMQ_URL=${RABBITMQ_URL:?Defina RABBITMQ_URL no arquivo .env}
+      - SECRET_KEY=${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
+      # E-mail: no docker-compose vai para o Mailpit (http://localhost:8025).
+      # Para enviar de verdade, defina SMTP_HOST, SMTP_PORT, SMTP_TLS etc. no .env.
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_TLS=${SMTP_TLS:-false}
+      - SMTP_USUARIO=${SMTP_USUARIO:-}
+      - SMTP_SENHA=${SMTP_SENHA:-}
+      - SMTP_REMETENTE=${SMTP_REMETENTE:-nao-responda@rede-hoteleira.local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    command: poetry run python -m app.workers.notificacao_worker
 
   # ─── Frontend (React + Vite) ─────────────────────────────────────────────────
   frontend:

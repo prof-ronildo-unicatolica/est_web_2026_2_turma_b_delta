@@ -38,6 +38,7 @@ curl http://localhost:8000/api/v1/health
 | Frontend | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/docs |
 | Painel do RabbitMQ | http://localhost:15672 |
+| E-mails enviados (Mailpit) | http://localhost:8025 |
 
 📖 **Passo a passo completo** — pré-requisitos de instalação, como rodar o backend fora
 do Docker, o que já vem pronto e solução de problemas comuns:
@@ -105,4 +106,16 @@ sujeita à disponibilidade no momento da confirmação.
 
 O backend grava o evento `quarto-liberado` no outbox junto com a mudança de status.
 O worker de reservas consome a fila no RabbitMQ e grava o aviso no PostgreSQL
-somente quando todas as noites inscritas estiverem livres.
+somente quando todas as noites inscritas estiverem livres. Junto com esse aviso,
+entra na fila um e-mail de **Vaga liberada** para a pessoa inscrita.
+
+### Avisos por e-mail
+
+O hóspede recebe e-mail quando a reserva é confirmada, recusada (com o motivo) ou
+cancelada (com multa e reembolso), e quando vaga o quarto da sua fila de espera.
+No docker-compose nenhum e-mail sai para a internet: todos chegam no Mailpit, em
+http://localhost:8025, inclusive o de **Esqueci minha senha**.
+
+Para demonstrar, faça e cancele uma reserva no frontend e abra o Mailpit. O
+`notificacao-worker` envia cada aviso uma vez só, mesmo que o RabbitMQ entregue a
+mensagem de novo. Detalhes no [guia do backend](apps/services/core-service/README.md#avisos-por-e-mail).
