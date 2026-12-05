@@ -90,3 +90,19 @@ https://github.com/prof-ronildo-unicatolica/estagio-desenvolvimento-web
 Na defesa, demonstre como o PostgreSQL controla reservas concorrentes, como o
 RabbitMQ separa a solicitação do pagamento e como o MongoDB mantém a projeção
 do catálogo e a auditoria.
+
+### Fila de espera para quartos ocupados
+
+Na busca, um hóspede autenticado pode selecionar **Avise-me se liberar** para um
+quarto ocupado. A seção **Fila de espera** mostra as inscrições para períodos
+futuros, os avisos recebidos e a opção de remover cada inscrição.
+
+Para demonstrar, confirme uma reserva em uma conta e inscreva outra conta na fila
+do mesmo quarto para as mesmas datas. Cancele a primeira reserva e acompanhe a seção
+**Fila de espera** na outra conta. A página atualiza a lista a cada 15 segundos.
+O aviso permite retomar a busca com as datas preenchidas. A reserva continua
+sujeita à disponibilidade no momento da confirmação.
+
+O backend grava o evento `quarto-liberado` no outbox junto com a mudança de status.
+O worker de reservas consome a fila no RabbitMQ e grava o aviso no PostgreSQL
+somente quando todas as noites inscritas estiverem livres.

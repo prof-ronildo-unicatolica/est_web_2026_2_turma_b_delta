@@ -10,8 +10,14 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.rabbitmq import FILA_AUDITORIA_RESERVAS
-from app.models.reserva import EventoAuditoria, HistoricoReserva, Reserva, agora_utc
+from app.core.rabbitmq import FILA_AUDITORIA_RESERVAS, FILA_QUARTO_LIBERADO
+from app.models.reserva import (
+    EventoAuditoria,
+    HistoricoReserva,
+    Reserva,
+    StatusReserva,
+    agora_utc,
+)
 from app.repositories.outbox_repository import OutboxRepository
 
 
@@ -39,6 +45,13 @@ def registrar_transicao(
     anterior = reserva.status
     reserva.status = novo_status
     _registrar(db, reserva, anterior, novo_status, evento, detalhe, dados)
+    if (
+        anterior in StatusReserva.OCUPAM_QUARTO
+        and novo_status not in StatusReserva.OCUPAM_QUARTO
+    ):
+        OutboxRepository(db).adicionar(
+            FILA_QUARTO_LIBERADO, {"reserva_id": str(reserva.id)}
+        )
 
 
 def _registrar(db, reserva, anterior, novo, evento, detalhe, dados) -> None:

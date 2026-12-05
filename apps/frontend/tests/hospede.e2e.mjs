@@ -42,7 +42,7 @@ function diasDoCalendario(inicio, quantidade) {
 }
 
 async function simularApi(page) {
-  const estado = { favoritos: [], reserva: RESERVA, buscas: [], inesperadas: [] }
+  const estado = { favoritos: [], reserva: RESERVA, buscas: [], inscricoes: [], inesperadas: [] }
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url())
     const caminho = url.pathname.replace('/api/v1', '')
@@ -59,6 +59,23 @@ async function simularApi(page) {
         return route.fulfill({ json: { message: 'Senha alterada. Entre com a nova senha.' } })
       case 'GET /cidades':
         return route.fulfill({ json: [CIDADE] })
+      case 'GET /fila-espera':
+        return route.fulfill({ json: estado.inscricoes })
+      case 'POST /fila-espera': {
+        const pedido = route.request().postDataJSON()
+        assert.deepEqual(pedido, {
+          quarto_id: QUARTO.id, check_in: `${ANO}-03-20`, check_out: `${ANO}-03-22`,
+        })
+        const inscricao = {
+          ...pedido, id: 'inscricao-a', hotel: HOTEL.nome, cidade: CIDADE.nome, quarto: QUARTO.numero,
+          notificado_em: null,
+        }
+        estado.inscricoes = [inscricao]
+        return route.fulfill({ json: inscricao })
+      }
+      case 'DELETE /fila-espera/inscricao-a':
+        estado.inscricoes = []
+        return route.fulfill({ status: 204 })
       case 'GET /servicos-adicionais':
         return route.fulfill({ json: [] })
       case 'GET /favoritos':
@@ -71,7 +88,11 @@ async function simularApi(page) {
         return route.fulfill({ status: 204 })
       case 'GET /hoteis/busca':
         estado.buscas.push(Object.fromEntries(url.searchParams))
-        return route.fulfill({ json: [{ ...HOTEL, media_avaliacoes: 4.5, quartos: [QUARTO] }] })
+        return route.fulfill({ json: [{
+          ...HOTEL,
+          media_avaliacoes: 4.5,
+          quartos: [{ ...QUARTO, disponivel: url.searchParams.get('check_in') !== `${ANO}-03-20` }],
+        }] })
       case `GET /hoteis/${HOTEL.id}/avaliacoes`:
         return route.fulfill({
           json: {
@@ -205,6 +226,23 @@ async function jornadaDoHospede(page, base, estado) {
   await painelFavoritos.getByRole('button', { name: 'Remover dos favoritos' }).click()
   await painelFavoritos.getByText('Você ainda não tem hotéis favoritos').waitFor()
   await resultado.getByRole('button', { name: '♡ Favoritar' }).waitFor()
+
+  // Inscrição pelo resultado ocupado e retorno à busca pelo aviso.
+  const painelFila = page.locator('#painel-fila-espera')
+  await page.getByLabel('Check-in').fill(`${ANO}-03-20`)
+  await page.getByLabel('Check-out').fill(`${ANO}-03-22`)
+  await page.getByRole('button', { name: 'Buscar hotéis' }).click()
+  await resultado.getByRole('button', { name: 'Avise-me se liberar' }).click()
+  assert.equal(estado.buscas.at(-1).incluir_ocupados, 'true')
+  await painelFila.getByText(/Aguardando disponibilidade/).waitFor()
+  estado.inscricoes[0].notificado_em = new Date().toISOString()
+  await page.reload()
+  await painelFila.getByText(/O período ficou disponível/).waitFor()
+  await painelFila.getByRole('link', { name: 'Usar estas datas' }).click()
+  assert.equal(await page.getByLabel('Check-in').inputValue(), `${ANO}-03-20`)
+  assert.equal(await page.getByLabel('Check-out').inputValue(), `${ANO}-03-22`)
+  await painelFila.getByRole('button', { name: 'Remover inscrição' }).click()
+  await painelFila.getByText(/Você ainda não tem inscrições ativas/).waitFor()
   await semRolagemHorizontal(page)
 }
 

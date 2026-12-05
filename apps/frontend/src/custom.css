@@ -447,6 +447,28 @@ button, input, select {
 
 /* RESPONSIVIDADE */
 
+/* Tablet: logo e conta na primeira linha, links na segunda (numa linha so,
+   a barra precisa de cerca de 1100px quando a conta tem todos os links). */
+@media (max-width: 1100px) {
+  .hotel-navbar {
+    height: auto;
+    min-height: 76px;
+    padding: 12px 0;
+  }
+
+  .navbar-content {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .navbar-links {
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px 22px;
+  }
+}
+
 @media (max-width: 950px) {
   .search-panel {
     grid-template-columns: repeat(2, 1fr);
@@ -486,7 +508,14 @@ button, input, select {
   }
 
   .hotel-navbar {
-    height: 65px;
+    height: auto;
+    min-height: 65px;
+    padding: 10px 0;
+  }
+
+  /* No celular o tipo da conta sai da barra; o "Perfil" ja mostra. */
+  .navbar-conta .badge {
+    display: none;
   }
 
   .hotel-logo {

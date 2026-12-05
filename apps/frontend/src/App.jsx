@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import AuthModal from './components/AuthModal'
 import BuscaHoteis from './components/BuscaHoteis'
 import PainelReservas from './components/PainelReservas'
+import PainelFilaEspera from './components/FilaEspera'
 import PainelCatalogo from './components/PainelCatalogo'
 import PainelFavoritos from './components/PainelFavoritos'
 import { consultarApi } from './reservasApi'
@@ -20,7 +21,10 @@ export default function App() {
   const [favoritos, setFavoritos] = useState(null)
   const [erroFavoritos, setErroFavoritos] = useState('')
   const [salvandoFavorito, setSalvandoFavorito] = useState(false)
-
+  const [versaoFila, setVersaoFila] = useState(0)
+  const [versaoRemocao, setVersaoRemocao] = useState(0)
+  const [consultaFila, setConsultaFila] = useState(null)
+  const consultaAtiva = consultaFila?.email === account?.email ? consultaFila : null
   const hospede = account && !account.is_admin
   const contaComFavoritos = hospede ? account.email : null
 
@@ -58,7 +62,7 @@ export default function App() {
   async function alternarFavorito(hotel) {
     if (!account) {
       setAuthError('')
-      setAuthMessage('Entre na sua conta para guardar hotÃ©is favoritos.')
+      setAuthMessage('Entre na sua conta para guardar hotéis favoritos.')
       setAuthMode('login')
       return
     }
@@ -97,7 +101,7 @@ export default function App() {
         }
 
         if (!response.ok) {
-          throw new Error('NÃ£o foi possÃ­vel verificar a sessÃ£o.')
+          throw new Error('Não foi possível verificar a sessão.')
         }
 
         return response.json()
@@ -244,11 +248,14 @@ export default function App() {
           </a>
 
           <div className="navbar-links">
-            <a href="#inicio">InÃ­cio</a>
+            <a href="#inicio">Início</a>
             <a href="#busca-hoteis">Hospedagens</a>
 
             {hospede && (
-              <a href="#painel-favoritos">Favoritos</a>
+              <>
+                <a href="#painel-favoritos">Favoritos</a>
+                <a href="#painel-fila-espera">Fila de espera</a>
+              </>
             )}
 
             {account && (
@@ -256,18 +263,18 @@ export default function App() {
             )}
 
             {account?.is_admin && (
-              <a href="#painel-catalogo">CatÃ¡logo</a>
+              <a href="#painel-catalogo">Catálogo</a>
             )}
 
             <a href="#sobre">Sobre</a>
           </div>
 
 
-          <div className="d-flex align-items-center gap-2">
+          <div className="navbar-conta d-flex align-items-center gap-2">
             {account ? (
               <>
                 <span className="badge text-bg-secondary">
-                  {account.is_admin ? 'Administrador' : 'HÃ³spede'}
+                  {account.is_admin ? 'Administrador' : 'Hóspede'}
                 </span>
                 <button
                   className="btn btn-outline-primary btn-sm px-3"
@@ -313,7 +320,7 @@ export default function App() {
           <div className="hero-overlay"></div>
 
           <div className="hotel-container hero-content">
-            <span className="hero-tag">SUA PRÃ“XIMA VIAGEM COMEÃ‡A AQUI</span>
+            <span className="hero-tag">SUA PRÓXIMA VIAGEM COMEÇA AQUI</span>
 
             <h1>
               Encontre o lugar
@@ -323,7 +330,7 @@ export default function App() {
 
             <p>
               Compare hospedagens, descubra destinos e encontre
-              a melhor opÃ§Ã£o para sua viagem.
+              a melhor opção para sua viagem.
             </p>
 
           </div>
@@ -331,7 +338,11 @@ export default function App() {
 
         <div className="hotel-container py-4">
           <BuscaHoteis
+            key={`busca-${account?.email ?? 'visitante'}-${consultaAtiva?.vez ?? 0}`}
             account={account}
+            datasIniciais={consultaAtiva?.datas}
+            onInscrever={() => setVersaoFila((versao) => versao + 1)}
+            versaoRemocao={versaoRemocao}
             favoritos={new Set(favoritos?.map((hotel) => hotel.id) ?? [])}
             onAlternarFavorito={hospede ? alternarFavorito : undefined}
           />
@@ -345,11 +356,28 @@ export default function App() {
             />
           )}
 
-          {account && (
-            <PainelReservas admin={account.is_admin} />
+          {hospede && (
+            <PainelFilaEspera
+              key={`fila-${account.email}`}
+              versao={versaoFila}
+              onAlterar={() => {
+                setVersaoFila((versao) => versao + 1)
+                setVersaoRemocao((versao) => versao + 1)
+              }}
+              onConsultar={({ cidade, check_in, check_out }) => setConsultaFila((atual) => ({
+                email: account.email,
+                vez: (atual?.vez ?? 0) + 1,
+                datas: { cidade, check_in, check_out },
+              }))}
+            />
           )}
 
-          {account?.is_admin && <PainelCatalogo />}
+          {/* Os keys recriam os paineis quando a conta muda; o prefixo evita key repetido. */}
+          {account && (
+            <PainelReservas key={`reservas-${account.email}`} admin={account.is_admin} />
+          )}
+
+          {account?.is_admin && <PainelCatalogo key={`catalogo-${account.email}`} />}
         </div>
       </main>
 
@@ -359,8 +387,8 @@ export default function App() {
             <span className="logo-icon">H</span>
             hospeda<span>+</span>
           </a>
-          <p>Encontre sua prÃ³xima hospedagem com mais facilidade.</p>
-          <small>Projeto acadÃªmico Â· EstÃ¡gio II Â· 2026</small>
+          <p>Encontre sua próxima hospedagem com mais facilidade.</p>
+          <small>Projeto acadêmico · Estágio II · 2026</small>
         </div>
       </footer>
 

@@ -242,6 +242,23 @@ def test_busca_exclui_quartos_em_processamento_e_confirmados(
     assert str(quarto_pendente.id) in ids_disponiveis
     assert str(quarto_cancelado.id) in ids_disponiveis
 
+    com_ocupados = asyncio.run(
+        BuscaHotelService(db_session).buscar(
+            cidade="Fortaleza",
+            check_in=check_in,
+            check_out=check_out,
+            adultos=2,
+            criancas=0,
+            incluir_ocupados=True,
+        )
+    )
+    assert {quarto["id"]: quarto["disponivel"] for quarto in com_ocupados[0]["quartos"]} == {
+        str(quarto_pendente.id): True,
+        str(quarto_confirmado.id): False,
+        str(quarto_cancelado.id): True,
+        str(quarto_processando.id): False,
+    }
+
 
 def test_busca_retorna_lista_vazia_quando_nao_encontra_hoteis(
     db_session, monkeypatch

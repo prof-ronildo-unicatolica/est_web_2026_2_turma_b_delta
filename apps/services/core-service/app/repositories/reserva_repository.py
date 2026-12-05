@@ -135,27 +135,39 @@ class QuartoRepository:
         adultos: int = 0,
         criancas: int = 0,
     ) -> list[Quarto]:
-        if not hotel_ids:
-            return []
+        consulta, disponivel = self._consulta_busca(
+            hotel_ids, check_in, check_out, capacidade_minima, adultos, criancas
+        )
+        return consulta.filter(disponivel).all()
 
+    def listar_com_disponibilidade_por_hoteis(
+        self, hotel_ids, check_in, check_out, capacidade_minima, adultos, criancas
+    ):
+        consulta, disponivel = self._consulta_busca(
+            hotel_ids, check_in, check_out, capacidade_minima, adultos, criancas
+        )
+        return consulta.add_columns(disponivel.label("disponivel")).all()
+
+    def _consulta_busca(self, hotel_ids, check_in, check_out, capacidade_minima, adultos, criancas):
         ocupados = select(Reserva.quarto_id).where(
             Reserva.status.in_(StatusReserva.OCUPAM_QUARTO),
             Reserva.check_in < check_out,
             Reserva.check_out > check_in,
         )
 
-        return (
+        consulta = (
             self._base_query()
             .filter(
                 Quarto.hotel_id.in_(hotel_ids),
                 Quarto.capacidade >= capacidade_minima,
                 func.coalesce(Quarto.max_adultos, Quarto.capacidade) >= adultos,
                 func.coalesce(Quarto.max_criancas, Quarto.capacidade) >= criancas,
-                ~Quarto.id.in_(ocupados),
             )
             .order_by(Quarto.hotel_id, Quarto.numero)
-            .all()
         )
+        return consulta, ~Quarto.id.in_(ocupados)
+
+
 class ReservaRepository:
     def __init__(self, db: Session):
         self.db = db

@@ -17,6 +17,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from app.core import database, rabbitmq
 from app.core.config import settings
 from app.services import outbox_service
+from app.services.fila_espera_service import FilaEsperaService
 from app.services.pagamento import GatewayPagamentoSimulado
 from app.services.processamento_reserva import (
     MensagemInvalidaError,
@@ -81,6 +82,31 @@ async def tratar_mensagem(
         await message.ack()
 
 
+def notificar_liberacao(reserva_id: uuid.UUID) -> None:
+    with database.SessionLocal() as db:
+        FilaEsperaService(db).notificar_liberacao(reserva_id)
+
+
+async def tratar_liberacao(message) -> None:
+    try:
+        reserva_id = ler_reserva_id(message.body)
+    except MensagemInvalidaError:
+        await message.reject(requeue=False)
+        return
+
+    try:
+        await asyncio.to_thread(notificar_liberacao, reserva_id)
+    except (OperationalError, InterfaceError):
+        logger.exception("Banco indisponível ao verificar o quarto liberado pela reserva %s", reserva_id)
+        await asyncio.sleep(ESPERA_APOS_FALHA_DO_BANCO)
+        await message.nack(requeue=True)
+    except Exception:
+        logger.exception("Falha ao verificar o quarto liberado pela reserva %s", reserva_id)
+        await message.reject(requeue=False)
+    else:
+        await message.ack()
+
+
 async def despachar_outbox_periodicamente(intervalo: float) -> None:
     while True:
         try:
@@ -108,6 +134,8 @@ async def main():
             channel, rabbitmq.FILA_SOLICITACOES_RESERVA
         )
         await fila.consume(tratar_mensagem)
+        fila_liberacao = await rabbitmq.declarar_fila(channel, rabbitmq.FILA_QUARTO_LIBERADO)
+        await fila_liberacao.consume(tratar_liberacao)
         logger.info("Aguardando mensagens na fila '%s'...", fila.name)
         await despachar_outbox_periodicamente(settings.OUTBOX_INTERVALO_SEGUNDOS)
 
