@@ -153,7 +153,7 @@ export default function App() {
 
       if (authMode === 'reset') {
         if (form.senha !== form.confirmacao) {
-          setAuthError('As senhas não coincidem.')
+          setAuthError('As senhas não conferem.')
           return false
         }
 
