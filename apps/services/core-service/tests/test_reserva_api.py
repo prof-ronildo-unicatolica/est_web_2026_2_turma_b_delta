@@ -349,14 +349,17 @@ def test_worker_confirma_e_os_eventos_de_auditoria_saem_em_ordem(
         "confirmada"
     )
 
-    # O PAGAMENTO_APROVADO sai do outbox na proxima rodada do despachante.
-    assert asyncio.run(outbox_service.despachar_pendentes()) == 1
+    # O PAGAMENTO_APROVADO e o aviso de confirmacao por e-mail saem do outbox
+    # na proxima rodada do despachante.
+    assert asyncio.run(outbox_service.despachar_pendentes()) == 2
     eventos = [
         m["corpo"]["evento"]
         for m in mensageria_falsa
         if m["fila"] == "auditoria-reservas"
     ]
     assert eventos == ["RESERVA_SOLICITADA", "RESERVA_EM_FILA", "PAGAMENTO_APROVADO"]
+    avisos = [m["corpo"]["tipo"] for m in mensageria_falsa if m["fila"] == "notificacoes-email"]
+    assert avisos == ["RESERVA_CONFIRMADA"]
 
 
 def test_dois_pedidos_para_o_mesmo_quarto_so_um_e_confirmado(

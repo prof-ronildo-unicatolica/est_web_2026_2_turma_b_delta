@@ -1,7 +1,8 @@
-"""Mudancas de estado da reserva: historico no PostgreSQL e auditoria no outbox.
+"""Mudancas de estado da reserva: historico no PostgreSQL, auditoria e aviso
+por e-mail no outbox.
 
-Tudo entra na transacao de quem chama, entao estado, historico e evento de
-auditoria sao gravados juntos ou nao sao gravados.
+Tudo entra na transacao de quem chama, entao estado, historico, evento de
+auditoria e aviso sao gravados juntos ou nao sao gravados.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from app.models.reserva import (
     agora_utc,
 )
 from app.repositories.outbox_repository import OutboxRepository
+from app.services import notificacoes
 
 
 def registrar_criacao(db: Session, reserva: Reserva) -> None:
@@ -52,6 +54,10 @@ def registrar_transicao(
         OutboxRepository(db).adicionar(
             FILA_QUARTO_LIBERADO, {"reserva_id": str(reserva.id)}
         )
+    # Confirmacao, recusa e cancelamento viram e-mail para o hospede.
+    aviso = notificacoes.aviso_da_reserva(reserva)
+    if aviso is not None:
+        notificacoes.enfileirar(db, aviso)
 
 
 def _registrar(db, reserva, anterior, novo, evento, detalhe, dados) -> None:
