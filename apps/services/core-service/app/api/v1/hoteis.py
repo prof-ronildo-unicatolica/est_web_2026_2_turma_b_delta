@@ -57,6 +57,7 @@ async def buscar_hoteis(
     adultos: int = Query(default=1, ge=1),
     criancas: int = Query(default=0, ge=0),
     estrelas: int | None = Query(default=None, ge=1, le=5),
+    incluir_ocupados: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
     try:
@@ -67,6 +68,7 @@ async def buscar_hoteis(
             adultos=adultos,
             criancas=criancas,
             estrelas=estrelas,
+            incluir_ocupados=incluir_ocupados,
         )
     except (PeriodoInvalidoError, ValueError) as error:
         raise HTTPException(

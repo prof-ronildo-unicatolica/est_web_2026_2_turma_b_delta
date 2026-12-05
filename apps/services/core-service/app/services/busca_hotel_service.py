@@ -22,6 +22,7 @@ class BuscaHotelService:
         adultos: int,
         criancas: int,
         estrelas: int | None = None,
+        incluir_ocupados: bool = False,
     ) -> list[dict]:
         validar_periodo(check_in, check_out)
 
@@ -55,7 +56,7 @@ class BuscaHotelService:
             for documento in documentos
         ]
 
-        quartos_disponiveis = self.quartos.listar_disponiveis_por_hoteis(
+        filtros_quartos = dict(
             hotel_ids=hotel_ids,
             check_in=check_in,
             check_out=check_out,
@@ -64,12 +65,20 @@ class BuscaHotelService:
             criancas=criancas,
         )
 
+        if incluir_ocupados:
+            quartos_consultados = self.quartos.listar_com_disponibilidade_por_hoteis(**filtros_quartos)
+        else:
+            quartos_consultados = (
+                (quarto, True)
+                for quarto in self.quartos.listar_disponiveis_por_hoteis(**filtros_quartos)
+            )
+
         quartos_por_hotel = {}
 
-        for quarto in quartos_disponiveis:
+        for quarto, disponivel in quartos_consultados:
             hotel_id = str(quarto.hotel_id)
 
-            quartos_por_hotel.setdefault(hotel_id, []).append({
+            dados_quarto = {
                 "id": str(quarto.id),
                 "numero": quarto.numero,
                 "tipo": quarto.tipo,
@@ -77,7 +86,10 @@ class BuscaHotelService:
                 "max_adultos": quarto.max_adultos if quarto.max_adultos is not None else quarto.capacidade,
                 "max_criancas": quarto.max_criancas if quarto.max_criancas is not None else quarto.capacidade,
                 "preco_diaria": float(quarto.preco_diaria),
-            })
+            }
+            if incluir_ocupados:
+                dados_quarto["disponivel"] = disponivel
+            quartos_por_hotel.setdefault(hotel_id, []).append(dados_quarto)
 
         medias = self.avaliacoes.medias_por_hotel(hotel_ids)
         resultados = []

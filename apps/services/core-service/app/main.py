@@ -7,6 +7,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.catalogo import router as catalogo_router
 from app.api.v1.cidades import router as cidades_router
 from app.api.v1.favoritos import router as favoritos_router
+from app.api.v1.fila_espera import router as fila_espera_router
 from app.api.v1.health import router as health_router
 from app.api.v1.hospedes import router as hospedes_router
 from app.api.v1.hoteis import router as hoteis_router
@@ -65,6 +66,7 @@ app.include_router(reservas_router, prefix=settings.API_V1_STR)
 app.include_router(temporadas_router, prefix=settings.API_V1_STR)
 app.include_router(servicos_adicionais_router, prefix=settings.API_V1_STR)
 app.include_router(favoritos_router, prefix=settings.API_V1_STR)
+app.include_router(fila_espera_router, prefix=settings.API_V1_STR)
 
 
 def registrar_tratadores_de_erro(aplicacao: FastAPI) -> None:

@@ -11,12 +11,13 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 FILA_SOLICITACOES_RESERVA = "solicitacoes-reserva"
+FILA_QUARTO_LIBERADO = "quarto-liberado"
 FILA_AUDITORIA_RESERVAS = "auditoria-reservas"
 FILA_LOGS_AUDITORIA = "audit.logs"
 SUFIXO_DESCARTE = ".dlq"
 # Mensagens rejeitadas destas filas (impossiveis de processar) vao para <fila>.dlq
 # em vez de sumirem ou voltarem para a fila em loop.
-FILAS_COM_DESCARTE = (FILA_SOLICITACOES_RESERVA, FILA_AUDITORIA_RESERVAS)
+FILAS_COM_DESCARTE = (FILA_SOLICITACOES_RESERVA, FILA_AUDITORIA_RESERVAS, FILA_QUARTO_LIBERADO)
 TEMPO_LIMITE_CONEXAO = 5
 
 
