@@ -1,3 +1,4 @@
+﻿
 import { useEffect, useState } from 'react'
 import AuthModal from './components/AuthModal'
 import BuscaHoteis from './components/BuscaHoteis'
@@ -25,7 +26,6 @@ export default function App() {
   const [consultaFila, setConsultaFila] = useState(null)
   const consultaAtiva = consultaFila?.email === account?.email ? consultaFila : null
   const hospede = account && !account.is_admin
-  // Recarrega os favoritos sempre que muda a conta de hospede logada.
   const contaComFavoritos = hospede ? account.email : null
 
   // Link do e-mail "esqueci minha senha": /?redefinir=<token>.
@@ -33,23 +33,29 @@ export default function App() {
     const url = new URL(window.location.href)
     const token = url.searchParams.get('redefinir')
     if (!token) return
+
     setTokenRedefinicao(token)
     setAuthMode('reset')
-    // Tira o token da barra de endereco e do historico do navegador.
     url.searchParams.delete('redefinir')
     window.history.replaceState(null, '', url.pathname + url.search + url.hash)
   }, [])
 
+  // Recarrega os favoritos sempre que muda a conta de hospede logada.
   useEffect(() => {
     if (!contaComFavoritos) {
       setFavoritos(null)
       return
     }
+
     const controller = new AbortController()
     setErroFavoritos('')
-    consultarApi('/favoritos', { signal: controller.signal }).then(setFavoritos).catch((error) => {
-      if (!controller.signal.aborted) setErroFavoritos(error.message)
-    })
+
+    consultarApi('/favoritos', { signal: controller.signal })
+      .then(setFavoritos)
+      .catch((error) => {
+        if (!controller.signal.aborted) setErroFavoritos(error.message)
+      })
+
     return () => controller.abort()
   }, [contaComFavoritos])
 
@@ -60,11 +66,15 @@ export default function App() {
       setAuthMode('login')
       return
     }
+
     const jaFavorito = favoritos?.some((favorito) => favorito.id === hotel.id)
     setSalvandoFavorito(true)
     setErroFavoritos('')
+
     try {
-      await consultarApi(`/favoritos/${hotel.id}`, { method: jaFavorito ? 'DELETE' : 'PUT' })
+      await consultarApi(`/favoritos/${hotel.id}`, {
+        method: jaFavorito ? 'DELETE' : 'PUT',
+      })
       setFavoritos(await consultarApi('/favoritos'))
     } catch (error) {
       setErroFavoritos(error.message)
@@ -75,6 +85,7 @@ export default function App() {
 
   useEffect(() => {
     const token = sessionStorage.getItem(TOKEN_KEY)
+
     if (!token) {
       setCheckingSession(false)
       return
@@ -88,9 +99,11 @@ export default function App() {
           sessionStorage.removeItem(TOKEN_KEY)
           return null
         }
+
         if (!response.ok) {
-          throw new Error('Não foi possível verificar a sessão')
+          throw new Error('Não foi possível verificar a sessão.')
         }
+
         return response.json()
       })
       .then((profile) => {
@@ -102,16 +115,6 @@ export default function App() {
       .finally(() => setCheckingSession(false))
   }, [])
 
-  useEffect(() => {
-    function pedirNovoLogin() {
-      setAccount(null)
-      setAuthError('')
-      setAuthMessage('Sua sessão expirou. Entre novamente.')
-      setAuthMode('login')
-    }
-    window.addEventListener('reservas-sessao-expirada', pedirNovoLogin)
-    return () => window.removeEventListener('reservas-sessao-expirada', pedirNovoLogin)
-  }, [])
 
   function abrirAutenticacao(mode) {
     setAuthError('')
@@ -127,62 +130,59 @@ export default function App() {
     setAuthMessage('')
   }
 
-  async function pedirLinkDeSenha(form) {
-    try {
-      const response = await fetch(`${API_BASE}/auth/esqueci-senha`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: form.email }),
-      })
-      if (!response.ok) {
-        setAuthError('Confira o e-mail informado.')
-        return false
-      }
-      setAuthMessage((await response.json()).message)
-      return true
-    } catch {
-      setAuthError('Não foi possível conectar ao serviço de autenticação.')
-      return false
-    }
-  }
-
-  async function salvarNovaSenha(form) {
-    if (form.senha !== form.confirmacao) {
-      setAuthError('As senhas não conferem.')
-      return false
-    }
-    try {
-      const response = await fetch(`${API_BASE}/auth/redefinir-senha`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tokenRedefinicao, nova_senha: form.senha }),
-      })
-      const result = await response.json().catch(() => null)
-      if (!response.ok) {
-        setAuthError(
-          response.status === 400 && typeof result?.detail === 'string'
-            ? result.detail
-            : 'Confira a nova senha (mínimo 8 caracteres e até 72 bytes).',
-        )
-        return false
-      }
-      setTokenRedefinicao(null)
-      setAuthMode('login')
-      setAuthMessage(result.message)
-      return true
-    } catch {
-      setAuthError('Não foi possível conectar ao serviço de autenticação.')
-      return false
-    }
-  }
-
-  async function enviarAutenticacao(form) {
+  async function enviarAutenticacao(form, token) {
     setAuthError('')
     setAuthMessage('')
-    if (authMode === 'forgot') return pedirLinkDeSenha(form)
-    if (authMode === 'reset') return salvarNovaSenha(form)
+
     const isRegister = authMode === 'register'
+
     try {
+      if (authMode === 'forgot') {
+        const response = await fetch(`${API_BASE}/auth/esqueci-senha`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: form.email }),
+        })
+
+        const result = await response.json()
+
+        if (!response.ok) {
+          setAuthError(result.detail || 'Não foi possível solicitar a redefinição.')
+          return false
+        }
+
+        setAuthMessage(result.message)
+        return true
+      }
+
+      if (authMode === 'reset') {
+        if (form.senha !== form.confirmacao) {
+          setAuthError('As senhas não conferem.')
+          return false
+        }
+
+        const response = await fetch(`${API_BASE}/auth/redefinir-senha`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token,
+            nova_senha: form.senha,
+          }),
+        })
+
+        const result = await response.json()
+
+        if (!response.ok) {
+          setAuthError(result.detail || 'Não foi possível redefinir a senha.')
+          return false
+        }
+
+        setAuthMessage(result.message)
+        setTokenRedefinicao(null)
+        setAuthMode('login')
+        return true
+      }
+
       const response = await fetch(
         `${API_BASE}/auth/${isRegister ? 'register' : 'login'}`,
         {
@@ -203,6 +203,7 @@ export default function App() {
           )
           return false
         }
+
         const result = await response.json()
         setAuthMessage(result.message)
         setAuthMode('login')
@@ -213,14 +214,17 @@ export default function App() {
         setAuthError('E-mail ou senha inválidos.')
         return false
       }
+
       const result = await response.json()
       const profileResponse = await fetch(`${API_BASE}/auth/me`, {
         headers: { Authorization: `Bearer ${result.access_token}` },
       })
+
       if (!profileResponse.ok) {
         setAuthError('Não foi possível iniciar a sessão. Tente novamente.')
         return false
       }
+
       const profile = await profileResponse.json()
       sessionStorage.setItem(TOKEN_KEY, result.access_token)
       setAccount(profile)
@@ -232,123 +236,166 @@ export default function App() {
     }
   }
 
+
+
   return (
-    <div className="bg-light min-vh-100 pb-5">
-
-      <nav className="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4 sticky-top">
-        <div className="container">
-          <a className="navbar-brand d-flex align-items-center" href="#">
-            <span className="fs-4 fw-bold text-primary">Rede Hoteleira</span>
-
+    <div className="hotel-app">
+      <nav className="hotel-navbar">
+        <div className="hotel-container navbar-content">
+          <a className="hotel-logo" href="#">
+            <span className="logo-icon">H</span>
+            hospeda<span>+</span>
           </a>
-          <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-            <span className="navbar-toggler-icon"></span>
-          </button>
-          <div className="collapse navbar-collapse" id="navbarNav">
-            <ul className="navbar-nav me-auto">
-              <li className="nav-item">
-                <a className="nav-link" href="#busca-hoteis">Buscar hotéis</a>
-              </li>
-              {account?.is_admin && (
-                <li className="nav-item">
-                  <a className="nav-link" href="#painel-catalogo">Catálogo</a>
-                </li>
-              )}
-            </ul>
-            <div className="d-flex align-items-center gap-2">
-              {account ? (
-                <>
-                  {hospede && (
-                    <>
-                      <a className="nav-link text-light" href="#painel-favoritos">Favoritos</a>
-                      <a className="nav-link text-light" href="#painel-fila-espera">Fila de espera</a>
-                    </>
-                  )}
-                  <a className="nav-link text-light" href="#painel-reservas">Reservas</a>
-                  <span className="badge text-bg-secondary">
-                    {account.is_admin ? 'Administrador' : 'Hóspede'}
-                  </span>
-                  <button
-                    className="btn btn-outline-primary btn-sm px-3"
-                    type="button"
-                    onClick={() => abrirAutenticacao('profile')}
-                  >
-                    Perfil
-                  </button>
-                  <button
-                    className="btn btn-primary btn-sm px-3"
-                    type="button"
-                    onClick={sair}
-                  >
-                    Sair
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    className="btn btn-outline-primary btn-sm px-3"
-                    type="button"
-                    onClick={() => abrirAutenticacao('login')}
-                    disabled={checkingSession}
-                  >
-                    Entrar
-                  </button>
-                  <button
-                    className="btn btn-primary btn-sm px-3"
-                    type="button"
-                    onClick={() => abrirAutenticacao('register')}
-                    disabled={checkingSession}
-                  >
-                    Criar conta
-                  </button>
-                </>
-              )}
-            </div>
+
+          <div className="navbar-links">
+            <a href="#inicio">Início</a>
+            <a href="#busca-hoteis">Hospedagens</a>
+
+            {hospede && (
+              <>
+                <a href="#painel-favoritos">Favoritos</a>
+                <a href="#painel-fila-espera">Fila de espera</a>
+              </>
+            )}
+
+            {account && (
+              <a href="#painel-reservas">Reservas</a>
+            )}
+
+            {account?.is_admin && (
+              <a href="#painel-catalogo">Catálogo</a>
+            )}
+
+            <a href="#sobre">Sobre</a>
+          </div>
+
+
+          <div className="navbar-conta d-flex align-items-center gap-2">
+            {account ? (
+              <>
+                <span className="badge text-bg-secondary">
+                  {account.is_admin ? 'Administrador' : 'Hóspede'}
+                </span>
+                <button
+                  className="btn btn-outline-primary btn-sm px-3"
+                  type="button"
+                  onClick={() => abrirAutenticacao('profile')}
+                >
+                  Perfil
+                </button>
+                <button
+                  className="btn btn-primary btn-sm px-3"
+                  type="button"
+                  onClick={sair}
+                >
+                  Sair
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="btn btn-outline-primary btn-sm px-3"
+                  type="button"
+                  onClick={() => abrirAutenticacao('login')}
+                  disabled={checkingSession}
+                >
+                  Entrar
+                </button>
+                <button
+                  className="btn btn-primary btn-sm px-3"
+                  type="button"
+                  onClick={() => abrirAutenticacao('register')}
+                  disabled={checkingSession}
+                >
+                  Criar conta
+                </button>
+              </>
+            )}
           </div>
         </div>
       </nav>
 
-      <main className="container">
-        <h1 className="visually-hidden">Rede Hoteleira</h1>
-        <BuscaHoteis
-          key={`busca-${account?.email ?? 'visitante'}-${consultaAtiva?.vez ?? 0}`}
-          account={account}
-          datasIniciais={consultaAtiva?.datas}
-          onInscrever={() => setVersaoFila((versao) => versao + 1)}
-          versaoRemocao={versaoRemocao}
-          favoritos={new Set(favoritos?.map((favorito) => favorito.id))}
-          onAlternarFavorito={account?.is_admin ? undefined : alternarFavorito}
-        />
-        {hospede && (
-          <PainelFavoritos
-            favoritos={favoritos}
-            erro={erroFavoritos}
-            ocupado={salvandoFavorito}
-            onRemover={alternarFavorito}
+      <main>
+        <section className="hero-section" id="inicio">
+          <div className="hero-overlay"></div>
+
+          <div className="hotel-container hero-content">
+            <span className="hero-tag">SUA PRÓXIMA VIAGEM COMEÇA AQUI</span>
+
+            <h1>
+              Encontre o lugar
+              <br />
+              perfeito para <span>ficar.</span>
+            </h1>
+
+            <p>
+              Compare hospedagens, descubra destinos e encontre
+              a melhor opção para sua viagem.
+            </p>
+
+          </div>
+        </section>
+
+        <div className="hotel-container py-4">
+          <BuscaHoteis
+            key={`busca-${account?.email ?? 'visitante'}-${consultaAtiva?.vez ?? 0}`}
+            account={account}
+            datasIniciais={consultaAtiva?.datas}
+            onInscrever={() => setVersaoFila((versao) => versao + 1)}
+            versaoRemocao={versaoRemocao}
+            favoritos={new Set(favoritos?.map((hotel) => hotel.id) ?? [])}
+            onAlternarFavorito={hospede ? alternarFavorito : undefined}
           />
-        )}
-        {/* Os keys recriam os paineis quando a conta muda; o prefixo evita key repetido. */}
-        {hospede && (
-          <PainelFilaEspera
-            key={`fila-${account.email}`}
-            versao={versaoFila}
-            onAlterar={() => {
-              setVersaoFila((versao) => versao + 1)
-              setVersaoRemocao((versao) => versao + 1)
-            }}
-            onConsultar={({ cidade, check_in, check_out }) => setConsultaFila((atual) => ({
-              email: account.email,
-              vez: (atual?.vez ?? 0) + 1,
-              datas: { cidade, check_in, check_out },
-            }))}
-          />
-        )}
-        {account && <PainelReservas key={`reservas-${account.email}`} admin={account.is_admin} />}
-        {account?.is_admin && <PainelCatalogo key={`catalogo-${account.email}`} />}
+
+          {hospede && (
+            <PainelFavoritos
+              favoritos={favoritos}
+              erro={erroFavoritos}
+              ocupado={salvandoFavorito}
+              onRemover={alternarFavorito}
+            />
+          )}
+
+          {hospede && (
+            <PainelFilaEspera
+              key={`fila-${account.email}`}
+              versao={versaoFila}
+              onAlterar={() => {
+                setVersaoFila((versao) => versao + 1)
+                setVersaoRemocao((versao) => versao + 1)
+              }}
+              onConsultar={({ cidade, check_in, check_out }) => setConsultaFila((atual) => ({
+                email: account.email,
+                vez: (atual?.vez ?? 0) + 1,
+                datas: { cidade, check_in, check_out },
+              }))}
+            />
+          )}
+
+          {/* Os keys recriam os paineis quando a conta muda; o prefixo evita key repetido. */}
+          {account && (
+            <PainelReservas key={`reservas-${account.email}`} admin={account.is_admin} />
+          )}
+
+          {account?.is_admin && <PainelCatalogo key={`catalogo-${account.email}`} />}
+        </div>
       </main>
+
+      <footer className="hotel-footer" id="sobre">
+        <div className="hotel-container">
+          <a className="hotel-logo" href="#">
+            <span className="logo-icon">H</span>
+            hospeda<span>+</span>
+          </a>
+          <p>Encontre sua próxima hospedagem com mais facilidade.</p>
+          <small>Projeto acadêmico · Estágio II · 2026</small>
+        </div>
+      </footer>
+
       {authMode && (
         <AuthModal
           mode={authMode}
+          tokenRedefinicao={tokenRedefinicao}
           account={account}
           error={authError}
           message={authMessage}
