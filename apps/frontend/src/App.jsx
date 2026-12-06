@@ -24,6 +24,22 @@ export default function App() {
   const [versaoFila, setVersaoFila] = useState(0)
   const [versaoRemocao, setVersaoRemocao] = useState(0)
   const [consultaFila, setConsultaFila] = useState(null)
+  const [menuMobileAberto, setMenuMobileAberto] = useState(false)
+  useEffect(() => {
+    if (!menuMobileAberto) return
+
+    const fecharMenu = (evento) => {
+      if (evento.key === 'Escape') {
+        setMenuMobileAberto(false)
+      }
+    }
+
+    window.addEventListener('keydown', fecharMenu)
+
+    return () => {
+      window.removeEventListener('keydown', fecharMenu)
+    }
+  }, [menuMobileAberto])
   const consultaAtiva = consultaFila?.email === account?.email ? consultaFila : null
   const hospede = account && !account.is_admin
   const contaComFavoritos = hospede ? account.email : null
@@ -247,7 +263,24 @@ export default function App() {
             hospeda<span>+</span>
           </a>
 
-          <div className="navbar-links">
+          <button
+            className={`menu-mobile-toggle ${menuMobileAberto ? 'menu-aberto' : ''}`}
+            type="button"
+            aria-label={menuMobileAberto ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={menuMobileAberto}
+            aria-controls="menu-navegacao"
+            onClick={() => setMenuMobileAberto((aberto) => !aberto)}
+          >
+            <span></span>
+            <span></span>
+            <span></span>
+          </button>
+
+          <div
+            className={`navbar-links ${menuMobileAberto ? 'menu-aberto' : ''}`}
+            id="menu-navegacao"
+            onClick={() => setMenuMobileAberto(false)}
+          >
             <a href="#inicio">Início</a>
             <a href="#busca-hoteis">Hospedagens</a>
 
