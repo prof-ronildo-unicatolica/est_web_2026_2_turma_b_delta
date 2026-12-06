@@ -31,6 +31,7 @@ const RESERVA = {
   data_limite_cancelamento: `${ANO}-04-29T14:00:00-03:00`,
 }
 const TOKEN_DO_EMAIL = 'token-de-teste-com-mais-de-vinte'
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAF0lEQVR42mPUq13AQApgYiARjGqgiQYASIMBXS6j2/UAAAAASUVORK5CYII=', 'base64')
 
 function diasDoCalendario(inicio, quantidade) {
   const base = Date.parse(`${inicio}T00:00:00Z`)
@@ -48,6 +49,7 @@ async function simularApi(page) {
     const caminho = url.pathname.replace('/api/v1', '')
     const metodo = route.request().method()
     const chave = `${metodo} ${caminho}`
+    if (metodo === 'GET' && caminho.startsWith('/fotos/')) return route.fulfill({ body: PNG, contentType: 'image/png' })
     switch (chave) {
       case 'GET /auth/me':
         return route.fulfill({ json: { nome: 'Maria Hóspede', email: 'maria@example.org', is_admin: false } })
@@ -91,7 +93,12 @@ async function simularApi(page) {
         return route.fulfill({ json: [{
           ...HOTEL,
           media_avaliacoes: 4.5,
-          quartos: [{ ...QUARTO, disponivel: url.searchParams.get('check_in') !== `${ANO}-03-20` }],
+          fotos: [{ id: 'foto-hotel-1', largura: 1280, altura: 853 }, { id: 'foto-hotel-2', largura: 1280, altura: 960 }],
+          quartos: [{
+            ...QUARTO,
+            fotos: [{ id: 'foto-quarto-1', largura: 400, altura: 300 }],
+            disponivel: url.searchParams.get('check_in') !== `${ANO}-03-20`,
+          }],
         }] })
       case `GET /hoteis/${HOTEL.id}/avaliacoes`:
         return route.fulfill({
@@ -180,6 +187,16 @@ async function jornadaDoHospede(page, base, estado) {
   await page.getByRole('button', { name: 'Buscar hotéis' }).click()
   const resultado = page.locator('#busca-hoteis article').filter({ hasText: 'Pousada Pedra' })
   await resultado.waitFor()
+
+  // Fotos: carrossel do hotel (a capa primeiro) e a foto do quarto
+  const capa = resultado.getByRole('img', { name: 'Foto 1 de 2 – Pousada Pedra' })
+  await capa.scrollIntoViewIfNeeded()
+  await page.waitForFunction((img) => img.complete && img.naturalWidth > 0, await capa.elementHandle())
+  await resultado.getByRole('button', { name: 'Próxima foto' }).click()
+  await resultado.getByRole('img', { name: 'Foto 2 de 2 – Pousada Pedra' }).waitFor()
+  await resultado.getByText('2 / 2').waitFor()
+  await resultado.getByRole('img', { name: 'Foto 1 de 1 – Quarto 101 (standard)' }).waitFor()
+  await semRolagemHorizontal(page)
 
   // Favoritos
   await resultado.getByRole('button', { name: '♡ Favoritar' }).click()

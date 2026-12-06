@@ -16,6 +16,7 @@ os.environ.setdefault("MONGODB_URL", "mongodb://localhost")
 os.environ.setdefault("RABBITMQ_URL", "amqp://guest:guest@localhost/")
 
 from app.core import database, rabbitmq  # noqa: E402
+from app.core.armazenamento_fotos import get_armazenamento_fotos  # noqa: E402
 from app.core.database import get_db  # noqa: E402
 from app.core.security import create_access_token, hash_password  # noqa: E402
 from app.main import app  # noqa: E402
@@ -49,6 +50,33 @@ def mensageria_falsa(monkeypatch):
     monkeypatch.setattr(rabbitmq, "abrir_publicador", abrir_publicador_falso)
     monkeypatch.setattr(database, "SessionLocal", TestingSessionLocal)
     return publicadas
+
+
+class ArmazenamentoEmMemoria:
+    """Faz o papel do GridFS (MongoDB) nos testes."""
+
+    def __init__(self):
+        self.arquivos: dict[str, bytes] = {}
+
+    def salvar(self, dados: bytes, nome: str, metadados: dict) -> str:
+        arquivo_id = uuid.uuid4().hex
+        self.arquivos[arquivo_id] = dados
+        return arquivo_id
+
+    def ler(self, arquivo_id: str) -> bytes | None:
+        return self.arquivos.get(arquivo_id)
+
+    def apagar(self, arquivo_id: str) -> None:
+        self.arquivos.pop(arquivo_id, None)
+
+
+@pytest.fixture(autouse=True)
+def armazenamento_fotos():
+    """Fotos em memoria no lugar do MongoDB: nenhum teste depende dele."""
+    armazenamento = ArmazenamentoEmMemoria()
+    app.dependency_overrides[get_armazenamento_fotos] = lambda: armazenamento
+    yield armazenamento
+    app.dependency_overrides.pop(get_armazenamento_fotos, None)
 
 
 @pytest.fixture(scope="function")

@@ -1,7 +1,8 @@
 """Seed de demonstracao do catalogo (Frente 2).
 
 Cria cidades, comodidades, hoteis, quartos, temporadas e servicos adicionais
-suficientes para testar busca, preco e reserva sem cadastro manual.
+suficientes para testar busca, preco e reserva sem cadastro manual, e poe
+fotos de demonstracao nos hoteis e quartos (creditos em fotos_demo/CREDITOS.md).
 
 Pode rodar quantas vezes quiser: cada registro e procurado pela sua chave
 natural (nome da cidade, nome do hotel na cidade, numero do quarto no hotel...)
@@ -16,12 +17,15 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from app.core.armazenamento_fotos import ArmazenamentoIndisponivelError
 from app.models.hotel import Cidade, Comodidade, Hotel
 from app.models.reserva import CobrancaServico, Quarto, ServicoAdicional, Temporada
 from app.services.catalogo_service import avisar_busca
+from app.services.foto_service import FotoService
 
 COMODIDADES = [
     "Wi-Fi",
@@ -142,6 +146,38 @@ SERVICOS = [
     ("Passeio de buggy", "250.00", CobrancaServico.POR_ESTADIA),
 ]
 
+# Fotos de demonstracao: duas por hotel (a primeira e a capa) e uma por tipo de
+# quarto. Os creditos e as licencas estao em fotos_demo/CREDITOS.md.
+PASTA_DAS_FOTOS = Path(__file__).parent / "fotos_demo"
+FOTOS_DOS_HOTEIS = {
+    "Pousada Pedra da Galinha Choca": [
+        "pousada-pedra-da-galinha-choca-1.webp",
+        "pousada-pedra-da-galinha-choca-2.webp",
+    ],
+    "Hotel Serra do Estevao": [
+        "hotel-serra-do-estevao-1.webp",
+        "hotel-serra-do-estevao-2.webp",
+    ],
+    "Hotel Beira-Mar Iracema": [
+        "hotel-beira-mar-iracema-1.webp",
+        "hotel-beira-mar-iracema-2.webp",
+    ],
+    "Hostel Centro Dragao do Mar": [
+        "hostel-centro-dragao-do-mar-1.webp",
+        "hostel-centro-dragao-do-mar-2.webp",
+    ],
+    "Pousada Duna do Por do Sol": [
+        "pousada-duna-do-por-do-sol-1.webp",
+        "pousada-duna-do-por-do-sol-2.webp",
+    ],
+}
+FOTOS_DOS_QUARTOS = {
+    "standard": "quarto-standard.webp",
+    "familia": "quarto-familia.webp",
+    "luxo": "quarto-luxo.webp",
+    "suite": "quarto-suite.webp",
+}
+
 
 def _cidade(db: Session, nome: str, uf: str, novos: dict) -> Cidade:
     cidade = db.query(Cidade).filter(Cidade.nome == nome).first()
@@ -258,11 +294,43 @@ def semear(db: Session) -> dict[str, int]:
     return novos
 
 
+def semear_fotos(db: Session, armazenamento) -> int:
+    """Poe as fotos de demonstracao nos hoteis e quartos do seed que ainda nao
+    tem foto: album que o administrador ja montou fica como esta."""
+    fotos = FotoService(db, armazenamento)
+    novas = 0
+    for dados in HOTEIS:
+        hotel = (
+            db.query(Hotel)
+            .join(Cidade, Hotel.cidade_id == Cidade.id)
+            .filter(Hotel.nome == dados["nome"], Cidade.nome == dados["cidade"][0])
+            .first()
+        )
+        if hotel is None:
+            continue
+        if not fotos.listar_do_hotel(hotel.id):
+            for arquivo in FOTOS_DOS_HOTEIS.get(dados["nome"], []):
+                fotos.adicionar_ao_hotel(hotel.id, (PASTA_DAS_FOTOS / arquivo).read_bytes())
+                novas += 1
+        quartos = db.query(Quarto).filter(Quarto.hotel_id == hotel.id).all()
+        for quarto in quartos:
+            arquivo = FOTOS_DOS_QUARTOS.get(quarto.tipo)
+            if arquivo and not fotos.listar_do_quarto(quarto.id):
+                fotos.adicionar_ao_quarto(quarto.id, (PASTA_DAS_FOTOS / arquivo).read_bytes())
+                novas += 1
+    return novas
+
+
 def main() -> None:
+    from app.core.armazenamento_fotos import get_armazenamento_fotos
     from app.core.database import SessionLocal
 
     with SessionLocal() as db:
         novos = semear(db)
+        try:
+            novos["fotos"] = semear_fotos(db, get_armazenamento_fotos())
+        except ArmazenamentoIndisponivelError:
+            print("MongoDB indisponivel: as fotos de demonstracao nao foram enviadas.")
     resumo = ", ".join(f"{qtd} {tipo}" for tipo, qtd in novos.items())
     print(f"Seed do catalogo concluido. Novos registros: {resumo}.")
 

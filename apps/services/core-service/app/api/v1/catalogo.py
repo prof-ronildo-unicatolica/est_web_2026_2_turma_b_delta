@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
+from app.core.armazenamento_fotos import get_armazenamento_fotos
 from app.core.database import get_db
 from app.schemas.catalogo import (
     CidadeUpdateSchema,
@@ -24,6 +25,7 @@ from app.schemas.hotel import CidadeResponseSchema, HotelResponseSchema
 from app.schemas.reserva import QuartoResponseSchema
 from app.schemas.tarifa import ServicoAdicionalResponseSchema, TemporadaResponseSchema
 from app.services.catalogo_service import CatalogoService
+from app.services.foto_service import FotoService
 
 router = APIRouter(tags=["Catalogo"])
 
@@ -101,9 +103,14 @@ def atualizar_hotel(
 def remover_hotel(
     hotel_id: uuid.UUID,
     db: Session = Depends(get_db),
+    armazenamento=Depends(get_armazenamento_fotos),
     _admin=Depends(get_current_admin),
 ):
+    fotos = FotoService(db, armazenamento)
+    arquivos = fotos.arquivos_do_hotel(hotel_id)
     CatalogoService(db).remover_hotel(hotel_id)
+    # As fotos saem do PostgreSQL em cascata com o hotel; os arquivos, aqui.
+    fotos.apagar_arquivos(arquivos)
 
 
 @router.put(
@@ -181,9 +188,13 @@ def atualizar_quarto(
 def remover_quarto(
     quarto_id: uuid.UUID,
     db: Session = Depends(get_db),
+    armazenamento=Depends(get_armazenamento_fotos),
     _admin=Depends(get_current_admin),
 ):
+    fotos = FotoService(db, armazenamento)
+    arquivos = fotos.arquivos_do_quarto(quarto_id)
     CatalogoService(db).remover_quarto(quarto_id)
+    fotos.apagar_arquivos(arquivos)
 
 
 # --- temporadas e servicos -------------------------------------------------
