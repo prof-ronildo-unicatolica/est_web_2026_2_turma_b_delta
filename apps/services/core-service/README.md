@@ -80,15 +80,16 @@ unset ADMIN_PASSWORD
 
 Para testar busca, preço e reserva sem cadastrar nada à mão, rode o seed do
 catálogo depois das migrações. Ele cria 3 cidades do Ceará, 5 hotéis com
-comodidades, 14 quartos, 4 temporadas e 4 serviços adicionais:
+comodidades, 14 quartos, 4 temporadas, 4 serviços adicionais e 24 fotos (2 por
+hotel e 1 por quarto; créditos em `app/core/fotos_demo/CREDITOS.md`):
 
 ```bash
 docker compose exec core-service poetry run python -m app.core.seed_catalogo
 ```
 
 O seed pode ser repetido: ele só cria o que ainda não existe e não altera
-registros que o administrador já editou. Os dados ficam em
-`app/core/seed_catalogo.py`.
+registros que o administrador já editou. As fotos só entram em hotel ou quarto
+que ainda não tem nenhuma. Os dados ficam em `app/core/seed_catalogo.py`.
 
 Credenciais que já foram usadas em um deploy precisam ser rotacionadas no
 provedor que mantém esse ambiente e atualizadas nos segredos de execução; um PR
@@ -164,9 +165,34 @@ Após iniciar o servidor, acesse a documentação interativa oficial do Swagger 
 * **`GET /api/v1/favoritos`**, **`PUT|DELETE /api/v1/favoritos/{hotel_id}`**: Hotéis favoritos do usuário logado.
 * **`POST /api/v1/auth/esqueci-senha`** e **`POST /api/v1/auth/redefinir-senha`**: Link de uso único para criar uma nova senha.
 * **`/api/v1/temporadas`** e **`/api/v1/servicos-adicionais`**: Multiplicadores de temporada e serviços contratáveis (escrita só para administradores).
+* **`GET|POST /api/v1/hoteis/{id}/fotos`** e **`GET|POST /api/v1/quartos/{id}/fotos`**: Fotos do hotel e do quarto, a capa primeiro (enviar só para administradores).
+* **`GET /api/v1/fotos/{id}?tamanho=grande|miniatura`** e **`PATCH|DELETE /api/v1/fotos/{id}`**: Arquivo da foto em WebP; mudar a posição no álbum e apagar (administradores).
 
 As portas de PostgreSQL, MongoDB e RabbitMQ no Compose ficam vinculadas a
 `127.0.0.1`; não as publique diretamente na internet.
+
+---
+
+## Fotos dos hotéis e quartos
+
+O administrador envia as fotos pelo painel **Catálogo** (editar um hotel ou um
+quarto). Cada hotel e cada quarto tem um álbum de até 10 fotos, e a primeira é
+a capa. A busca (`GET /hoteis/busca`) traz `fotos` em cada hotel e em cada
+quarto, já na ordem do álbum.
+
+* **Conferência:** a API olha o conteúdo do arquivo, não a extensão. Aceita
+  JPEG, PNG e WebP de até 5 MB e 40 megapixels. A foto é girada como o celular
+  mostrou e salva em WebP em dois tamanhos (até 1280 px e miniatura de até
+  400 px). Salvar de novo apaga os dados escondidos (EXIF), como a localização
+  GPS de quem tirou.
+* **Onde fica:** o PostgreSQL guarda de quem é cada foto, a ordem e o tamanho
+  (tabela `fotos`, migração `010`). Os arquivos ficam no MongoDB, no GridFS
+  (bucket `fotos`). Apagar a foto, o quarto ou o hotel também apaga os
+  arquivos.
+* **Erros:** arquivo grande demais `413`; arquivo que não é foto `422`; álbum
+  cheio `409`; MongoDB fora do ar `503`.
+* **No Docker:** o nginx do frontend aceita até 6 MB em `/api` (o padrão dele é
+  1 MB).
 
 ---
 

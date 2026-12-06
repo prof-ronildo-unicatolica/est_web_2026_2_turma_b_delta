@@ -2,14 +2,16 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
 export async function consultarApi(path, { body, headers, ...options } = {}) {
   const token = sessionStorage.getItem('reservas_access_token')
+  // Envio de arquivo (FormData) vai como está: o navegador monta o multipart.
+  const formulario = body instanceof FormData
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
       ...(token && { Authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(body !== undefined && !formulario && { 'Content-Type': 'application/json' }),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || formulario ? body : JSON.stringify(body),
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
@@ -26,6 +28,10 @@ export async function consultarApi(path, { body, headers, ...options } = {}) {
     throw error
   }
   return data
+}
+
+export function enderecoDaFoto(id, tamanho = 'grande') {
+  return `${API_BASE}/fotos/${id}${tamanho === 'miniatura' ? '?tamanho=miniatura' : ''}`
 }
 
 export function formatarPreco(valor) {

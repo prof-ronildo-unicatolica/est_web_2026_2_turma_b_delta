@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { consultarApi, emAndamento, formatarPreco } from '../reservasApi'
 import AvaliacoesHotel from './AvaliacoesHotel'
 import CalendarioPrecos from './CalendarioPrecos'
+import CarrosselFotos from './CarrosselFotos'
 import { BotaoFilaEspera } from './FilaEspera'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
@@ -638,6 +639,7 @@ export default function BuscaHoteis({ account, favoritos, onAlternarFavorito, on
               {resultados.map((hotel) => (
                 <div className="col-12" key={hotel.id}>
                   <article className="card shadow-sm">
+                    <CarrosselFotos fotos={hotel.fotos} descricao={hotel.nome} className="card-img-top" />
                     <div className="card-body">
                       <div className="d-flex justify-content-between align-items-start flex-wrap gap-2">
                         <h4 className="card-title fw-bold mb-0">
@@ -709,6 +711,8 @@ export default function BuscaHoteis({ account, favoritos, onAlternarFavorito, on
                           className="border rounded p-3 mt-2"
                           key={quarto.id}
                         >
+                          <CarrosselFotos fotos={quarto.fotos} descricao={`Quarto ${quarto.numero} (${quarto.tipo})`}
+                            tamanho="miniatura" className="carrossel-fotos-quarto mb-2" />
                           <div className="d-flex justify-content-between flex-wrap gap-2">
                             <div>
                               <strong>{quarto.tipo}</strong>

@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_mongo_db
 from app.repositories.reserva_repository import AvaliacaoRepository, QuartoRepository
+from app.services.foto_service import fotos_por_hotel
 from app.services.reserva_service import validar_periodo
 
 
 class BuscaHotelService:
     def __init__(self, db: Session):
+        self.db = db
         self.quartos = QuartoRepository(db)
         self.avaliacoes = AvaliacaoRepository(db)
 
@@ -92,6 +94,7 @@ class BuscaHotelService:
             quartos_por_hotel.setdefault(hotel_id, []).append(dados_quarto)
 
         medias = self.avaliacoes.medias_por_hotel(hotel_ids)
+        fotos = fotos_por_hotel(self.db, hotel_ids)
         resultados = []
 
         for documento in documentos:
@@ -100,6 +103,10 @@ class BuscaHotelService:
 
             if not quartos:
                 continue
+
+            albuns = fotos.get(hotel_id, {"hotel": [], "quartos": {}})
+            for quarto in quartos:
+                quarto["fotos"] = albuns["quartos"].get(quarto["id"], [])
 
             resultados.append({
                 "id": hotel_id,
@@ -112,6 +119,7 @@ class BuscaHotelService:
                 "latitude": documento.get("latitude"),
                 "longitude": documento.get("longitude"),
                 "comodidades": documento.get("comodidades", []),
+                "fotos": albuns["hotel"],
                 "quartos": quartos,
             })
 

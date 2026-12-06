@@ -1143,3 +1143,100 @@ button, input, select {
 .calendario-dia.selecionado small {
   color: #fff;
 }
+
+/* FOTOS DO CATÁLOGO */
+
+.carrossel-fotos {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 340px;
+  overflow: hidden;
+  background: #e9eef5;
+}
+
+.carrossel-fotos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.carrossel-fotos-quarto {
+  max-width: 280px;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+}
+
+.carrossel-botao {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, .6);
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.carrossel-botao:hover,
+.carrossel-botao:focus-visible {
+  background: rgba(15, 23, 42, .85);
+}
+
+.carrossel-botao:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.carrossel-botao.anterior {
+  left: 8px;
+}
+
+.carrossel-botao.proxima {
+  right: 8px;
+}
+
+.carrossel-fotos-quarto .carrossel-botao {
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+}
+
+.carrossel-contador {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .6);
+  color: #fff;
+  font-size: 12px;
+}
+
+.fotos-admin {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.fotos-admin-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fotos-admin-item img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #e9eef5;
+}

@@ -119,3 +119,12 @@ http://localhost:8025, inclusive o de **Esqueci minha senha**.
 Para demonstrar, faça e cancele uma reserva no frontend e abra o Mailpit. O
 `notificacao-worker` envia cada aviso uma vez só, mesmo que o RabbitMQ entregue a
 mensagem de novo. Detalhes no [guia do backend](apps/services/core-service/README.md#avisos-por-e-mail).
+
+### Fotos dos hotéis e quartos
+
+Depois do seed do catálogo, a busca já mostra fotos de cada hotel e de cada
+quarto, num carrossel. Para trocar as fotos, entre como administrador e abra
+**Catálogo** → **Hotéis** (ou **Quartos**) → **Editar**: dá para enviar várias
+de uma vez, escolher a capa, mudar a ordem e apagar. Os arquivos ficam no
+MongoDB (GridFS) e os dados de cada foto no PostgreSQL. Detalhes no
+[guia do backend](apps/services/core-service/README.md#fotos-dos-hotéis-e-quartos).

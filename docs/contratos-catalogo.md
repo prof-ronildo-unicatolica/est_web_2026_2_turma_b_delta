@@ -94,6 +94,34 @@ Campos:
 - `valor_adulto_extra`: valor por noite de cada adulto além dos inclusos.
   Criança de 6 a 12 anos paga 50% desse valor.
 
+## Fotos
+
+Cada hotel e cada quarto tem um álbum de até 10 fotos. A primeira (`ordem` 0)
+é a capa.
+
+| Método | Rota | Acesso | Observação |
+|---|---|---|---|
+| GET | `/hoteis/{id}/fotos` | Público | Só as do hotel (sem as dos quartos) |
+| POST | `/hoteis/{id}/fotos` | Admin | `multipart/form-data`, campo `arquivo` |
+| GET | `/quartos/{id}/fotos` | Público | |
+| POST | `/quartos/{id}/fotos` | Admin | `multipart/form-data`, campo `arquivo` |
+| GET | `/fotos/{id}?tamanho=grande` | Público | Arquivo WebP; `tamanho=miniatura` para a menor |
+| PATCH | `/fotos/{id}` | Admin | `{"posicao": 0}` vira capa; devolve o álbum reordenado |
+| DELETE | `/fotos/{id}` | Admin | Os outros sobem uma posição |
+
+Resposta de foto: `{"id": "uuid", "ordem": 0, "largura": 1280, "altura": 853}`.
+`largura` e `altura` são da versão grande.
+
+- **Arquivo aceito:** JPEG, PNG ou WebP de até 5 MB e 40 megapixels, conferido
+  pelo conteúdo (não pela extensão). Fora disso: `422`. Acima de 5 MB: `413`.
+- **Álbum cheio** (10 fotos): `409`.
+- **Armazenamento** (MongoDB) fora do ar: `503`.
+- **Busca:** cada hotel de `GET /hoteis/busca` traz `fotos` (lista de
+  `{"id", "largura", "altura"}`, a capa primeiro), e cada quarto também. A URL
+  da imagem é `/api/v1/fotos/{id}` (com `?tamanho=miniatura` para a menor).
+- **Cache:** o arquivo de uma foto nunca muda (foto nova ganha id novo), então
+  a resposta vai com `Cache-Control: public, max-age=31536000, immutable`.
+
 ## Temporadas (tarifas)
 
 | Método | Rota | Acesso | Observação |
@@ -128,6 +156,7 @@ então editar um serviço só afeta reservas novas.
 docker compose exec core-service poetry run python -m app.core.seed_catalogo
 ```
 
-O seed cria 3 cidades, 8 comodidades, 5 hotéis, 14 quartos, 4 temporadas e
-4 serviços, e avisa a busca dos hotéis novos. Pode ser repetido sem duplicar
-registros.
+O seed cria 3 cidades, 8 comodidades, 5 hotéis, 14 quartos, 4 temporadas,
+4 serviços e 24 fotos, e avisa a busca dos hotéis novos. Pode ser repetido sem
+duplicar registros; as fotos só entram em hotel ou quarto que ainda não tem
+nenhuma.

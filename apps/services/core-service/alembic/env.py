@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.models import (
     favorito,
     fila_espera,
+    foto,
     hotel,
     notificacao,
     outbox,
@@ -21,6 +22,7 @@ from app.models.usuario import Usuario
 _MODEL_MODULES = (
     favorito,
     fila_espera,
+    foto,
     hotel,
     notificacao,
     outbox,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { consultarApi } from '../reservasApi'
+import GerenciarFotos from './GerenciarFotos'
 
 const campos = {
   cidades: [['nome', 'Nome'], ['uf', 'UF']],
@@ -181,6 +182,10 @@ export default function PainelCatalogo() {
                     <button className="btn btn-outline-primary mt-2">Salvar comodidades</button>
                   </fieldset>
                 </form>
+              )}
+              {['hoteis', 'quartos'].includes(categoria) && registro.id && (
+                <GerenciarFotos rota={`/${categoria}/${registro.id}/fotos`}
+                  titulo={categoria === 'hoteis' ? 'Fotos do hotel' : 'Fotos do quarto'} />
               )}
             </div>
           )}
