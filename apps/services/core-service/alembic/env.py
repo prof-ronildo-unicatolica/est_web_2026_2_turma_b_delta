@@ -6,11 +6,27 @@ from alembic import context
 
 # Importar modelos e configurações
 from app.core.config import settings
-from app.models import favorito, fila_espera, hotel, outbox, redefinicao_senha, reserva
+from app.models import (
+    favorito,
+    fila_espera,
+    hotel,
+    notificacao,
+    outbox,
+    redefinicao_senha,
+    reserva,
+)
 from app.models.tutorial import Base
 from app.models.usuario import Usuario
 
-_MODEL_MODULES = (favorito, hotel, outbox, redefinicao_senha, reserva)
+_MODEL_MODULES = (
+    favorito,
+    fila_espera,
+    hotel,
+    notificacao,
+    outbox,
+    redefinicao_senha,
+    reserva,
+)
 
 # Objeto de configuração do Alembic
 config = context.config

@@ -18,11 +18,14 @@ MONGODB_DB=hotel_mongo_dev
 
 RABBITMQ_URL=
 
-# "Esqueci minha senha": endereco do frontend usado no link do e-mail e
-# servidor SMTP. Sem SMTP_HOST, o e-mail aparece no log do core-service.
+# E-mails (avisos de reserva e "esqueci minha senha"). FRONTEND_URL e o
+# endereco usado nos links. Com SMTP_HOST vazio, o e-mail so aparece no log.
+# Para o Mailpit do docker-compose: SMTP_HOST=localhost, SMTP_PORT=1025 e
+# SMTP_TLS=false. Num servidor de verdade, use SMTP_TLS=true.
 FRONTEND_URL=http://localhost:5173
 SMTP_HOST=
 SMTP_PORT=587
+SMTP_TLS=true
 SMTP_USUARIO=
 SMTP_SENHA=
 SMTP_REMETENTE=

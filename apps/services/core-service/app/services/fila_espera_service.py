@@ -8,7 +8,9 @@ from app.core import relogio
 from app.models.fila_espera import InscricaoFilaEspera
 from app.models.hotel import Hotel
 from app.models.reserva import Quarto, Reserva, agora_utc
+from app.models.usuario import Usuario
 from app.repositories.reserva_repository import QuartoRepository, ReservaRepository
+from app.services import notificacoes
 from app.services.reserva_service import (
     ConflitoDeDadosError,
     RecursoNaoEncontradoError,
@@ -114,4 +116,10 @@ class FilaEsperaService:
                 quarto.id, inscricao.check_in, inscricao.check_out
             ):
                 inscricao.notificado_em = agora_utc()
+                # O aviso por e-mail sai na mesma transacao da marcacao.
+                usuario = self.db.get(Usuario, inscricao.usuario_id)
+                if usuario is not None:
+                    notificacoes.enfileirar(
+                        self.db, notificacoes.aviso_de_vaga(inscricao, usuario, quarto)
+                    )
         self.db.commit()

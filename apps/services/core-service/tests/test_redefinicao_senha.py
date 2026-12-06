@@ -117,7 +117,11 @@ def test_sem_smtp_o_email_vai_para_o_log(monkeypatch, caplog):
     monkeypatch.setattr(settings, "SMTP_HOST", "")
 
     with caplog.at_level(logging.WARNING, logger="app.correio"):
-        correio.enviar_email("maria@teste.com", "Assunto", "Link: http://x/?redefinir=abc")
+        enviado = correio.enviar_email(
+            "maria@teste.com", "Assunto", "Link: http://x/?redefinir=abc"
+        )
+
+    assert enviado is True
 
     assert "maria@teste.com" in caplog.text
     assert "redefinir=abc" in caplog.text
@@ -157,7 +161,7 @@ def test_com_smtp_envia_pelo_servidor(monkeypatch):
     monkeypatch.setattr(correio.smtplib, "SMTP", SmtpFalso)
     SmtpFalso.enviados.clear()
 
-    correio.enviar_email("maria@teste.com", "Assunto", "Corpo do e-mail")
+    assert correio.enviar_email("maria@teste.com", "Assunto", "Corpo do e-mail") is True
 
     chamadas, mensagem = SmtpFalso.enviados[0]
     assert chamadas == [
@@ -178,6 +182,8 @@ def test_falha_no_smtp_nao_derruba_a_api(monkeypatch, caplog):
     monkeypatch.setattr(correio.smtplib, "SMTP", recusar)
 
     with caplog.at_level(logging.ERROR, logger="app.correio"):
-        correio.enviar_email("maria@teste.com", "Assunto", "Corpo")
+        enviado = correio.enviar_email("maria@teste.com", "Assunto", "Corpo")
+
+    assert enviado is False
 
     assert "Falha ao enviar e-mail" in caplog.text
