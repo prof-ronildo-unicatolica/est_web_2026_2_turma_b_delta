@@ -21,6 +21,7 @@ pydantic-settings = "^2.2.1"
 passlib = {extras = ["bcrypt"], version = "^1.7.4"}
 bcrypt = "^4.1.2"
 PyJWT = "^2.8.0"
+reportlab = "^4.4"
 pillow = "^12.3.0"
 python-multipart = "^0.0.32"
 

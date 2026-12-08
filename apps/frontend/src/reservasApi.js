@@ -1,6 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
-export async function consultarApi(path, { body, headers, ...options } = {}) {
+export async function consultarApi(path, { body, headers, formato = 'json', ...options } = {}) {
   const token = sessionStorage.getItem('reservas_access_token')
   // Envio de arquivo (FormData) vai como está: o navegador monta o multipart.
   const formulario = body instanceof FormData
@@ -13,6 +13,7 @@ export async function consultarApi(path, { body, headers, ...options } = {}) {
     },
     body: body === undefined || formulario ? body : JSON.stringify(body),
   })
+  if (response.ok && formato === 'blob') return response.blob()
   const data = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401 && token && sessionStorage.getItem('reservas_access_token') === token) {

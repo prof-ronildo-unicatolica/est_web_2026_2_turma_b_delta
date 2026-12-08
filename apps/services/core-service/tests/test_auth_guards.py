@@ -45,7 +45,7 @@ def test_catalog_writes_require_an_administrator(
 
 
 def test_guest_profiles_and_reservations_are_owned_by_the_authenticated_user(
-    client, admin_client, criar_usuario
+    client, admin_client, criar_usuario, processar_fila
 ):
     _, headers1 = criar_usuario("cliente1@teste.com", "Cliente Um")
     _, headers2 = criar_usuario("cliente2@teste.com", "Cliente Dois")
@@ -111,6 +111,24 @@ def test_guest_profiles_and_reservations_are_owned_by_the_authenticated_user(
     )
     assert reservation.status_code == 202
 
+    codigo = reservation.json()["id"]
+    comprovante_url = f"/api/v1/reservas/{codigo}/comprovante"
+    assert client.get(comprovante_url).status_code == 401
+    assert client.get(comprovante_url, headers=headers2).status_code == 404
+    assert client.get(comprovante_url, headers=headers1).status_code == 409
+
+    processar_fila()
+    comprovante = client.get(comprovante_url, headers=headers1)
+    assert comprovante.status_code == 200, comprovante.text
+    assert comprovante.headers["content-type"] == "application/pdf"
+    assert comprovante.headers["content-disposition"] == (
+        f'attachment; filename="comprovante-{codigo}.pdf"'
+    )
+    assert comprovante.headers["cache-control"] == "private, no-store"
+    assert comprovante.content.startswith(b"%PDF-")
+    assert client.get(comprovante_url, headers=headers2).status_code == 404
+    assert client.get(comprovante_url, headers=admin_client.headers).status_code == 200
+
     assert len(client.get("/api/v1/reservas", headers=headers1).json()) == 1
     assert (
         client.get(
@@ -160,6 +178,8 @@ def test_guest_profiles_and_reservations_are_owned_by_the_authenticated_user(
         ).status_code
         == 200
     )
+
+    assert client.get(comprovante_url, headers=headers1).status_code == 409
 
     admin_reservation = client.post(
         "/api/v1/reservas",

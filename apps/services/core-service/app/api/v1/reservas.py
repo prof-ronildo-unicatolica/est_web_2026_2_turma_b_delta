@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_admin, get_current_user
 from app.core.config import settings
 from app.core.database import get_db, get_mongo_db
+from app.models.reserva import StatusReserva
 from app.repositories.reserva_repository import HospedeRepository
 from app.schemas.reserva import (
     AvaliacaoCreateSchema,
@@ -29,6 +30,7 @@ from app.schemas.reserva import (
     ReservaStatusSchema,
 )
 from app.services import outbox_service
+from app.services.comprovante_reserva import gerar_comprovante
 from app.services.reserva_service import PedidoReserva, ReservaService
 
 router = APIRouter(prefix="/reservas", tags=["Reservas"])
@@ -144,6 +146,35 @@ def buscar_reserva(
 ):
     return ReservaService(db).buscar_do_usuario(
         reserva_id, usuario_atual.id, usuario_atual.is_admin
+    )
+
+
+@router.get(
+    "/{reserva_id}/comprovante",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def baixar_comprovante(
+    reserva_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    usuario_atual=Depends(get_current_user),
+):
+    reserva = ReservaService(db).buscar_do_usuario(
+        reserva_id, usuario_atual.id, usuario_atual.is_admin
+    )
+    if reserva.status != StatusReserva.CONFIRMADA:
+        raise HTTPException(
+            status_code=409,
+            detail="O comprovante está disponível para reservas confirmadas.",
+        )
+
+    return Response(
+        gerar_comprovante(reserva),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="comprovante-{reserva_id}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
     )
 
 

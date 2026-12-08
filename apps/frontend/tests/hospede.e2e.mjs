@@ -119,6 +119,9 @@ async function simularApi(page) {
         })
       case 'GET /reservas':
         return route.fulfill({ json: [estado.reserva] })
+      case `GET /reservas/${RESERVA.id}/comprovante`:
+        assert.equal(route.request().headers().authorization, 'Bearer teste')
+        return route.fulfill({ contentType: 'application/pdf', body: '%PDF-teste' })
       case `GET /reservas/${RESERVA.id}/status`:
         return route.fulfill({
           json: {
@@ -231,6 +234,12 @@ async function jornadaDoHospede(page, base, estado) {
   // Historico e cancelamento com previa
   const painelReservas = page.locator('#painel-reservas')
   const reserva = painelReservas.locator('article').filter({ hasText: 'Pousada Pedra · Quarto 101' })
+  const downloadPendente = page.waitForEvent('download')
+  const botaoComprovante = reserva.getByRole('button', { name: 'Baixar comprovante (PDF)' })
+  await botaoComprovante.click()
+  const download = await downloadPendente
+  assert.equal(download.suggestedFilename(), `comprovante-${RESERVA.id}.pdf`)
+  assert.equal(await readFile(await download.path(), 'utf8'), '%PDF-teste')
   await reserva.getByRole('button', { name: 'Ver histórico' }).click()
   await reserva.getByText(/confirmada · Pagamento aprovado\./).waitFor()
   await reserva.getByRole('button', { name: 'Cancelar reserva' }).click()
@@ -238,6 +247,7 @@ async function jornadaDoHospede(page, base, estado) {
   await reserva.getByRole('button', { name: 'Confirmar cancelamento' }).click()
   await reserva.getByText(/Multa R\$\s*180,00 · Reembolso R\$\s*180,00/).waitFor()
   await reserva.getByText(/ · cancelada · /).waitFor()
+  assert.equal(await botaoComprovante.count(), 0)
 
   // Remover o favorito pelo painel
   await painelFavoritos.getByRole('button', { name: 'Remover dos favoritos' }).click()
