@@ -145,6 +145,26 @@ export default function PainelReservas({ admin }) {
     }
   }
 
+  async function baixarComprovante(reserva) {
+    setOcupado(true)
+    setErro('')
+    try {
+      const pdf = await consultarApi(`/reservas/${reserva.id}/comprovante`, { formato: 'blob' })
+      const url = URL.createObjectURL(pdf)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `comprovante-${reserva.id}.pdf`
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      setErro(error.message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   async function consultarAuditoria(event) {
     event.preventDefault()
     const id = new FormData(event.currentTarget).get('reserva_id').trim()
@@ -193,6 +213,10 @@ export default function PainelReservas({ admin }) {
               onClick={() => setHistoricoAberto((atual) => atual === reserva.id ? null : reserva.id)}>
               {historicoAberto === reserva.id ? 'Ocultar histórico' : 'Ver histórico'}
             </button>
+            {reserva.status === 'confirmada' && (
+              <button type="button" className="btn btn-outline-primary btn-sm" disabled={ocupado}
+                onClick={() => baixarComprovante(reserva)}>Baixar comprovante (PDF)</button>
+            )}
             {cancelaveis.includes(reserva.status) && previa?.reservaId !== reserva.id && (
               <button type="button" className="btn btn-outline-danger btn-sm" disabled={ocupado}
                 onClick={() => prepararCancelamento(reserva)}>Cancelar reserva</button>
